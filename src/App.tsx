@@ -6,7 +6,9 @@ import {
   FileText,
   History,
   Play,
+  Share,
   Smartphone,
+  X,
 } from 'lucide-react';
 import { BrandProfileModal } from './components/BrandProfileModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
@@ -68,6 +70,19 @@ function shouldShowIntroInitially(): boolean {
   }
 }
 
+function detectIsIOSSafari(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = window.navigator.userAgent;
+  const isIOSDevice =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (window.navigator.platform === 'MacIntel' &&
+      window.navigator.maxTouchPoints > 1);
+  const isSafari =
+    /Safari/i.test(ua) &&
+    !/CriOS|FxiOS|OPiOS|EdgiOS|Chrome|Android/i.test(ua);
+  return isIOSDevice && isSafari;
+}
+
 export default function App() {
   const [brand, setBrand] = useState<BrandProfile>(() => loadBrandProfile());
   const [draft, setDraft] = useState<QuoteDraft>(() => loadActiveDraft());
@@ -97,6 +112,8 @@ export default function App() {
         true
     );
   });
+  const [isIOSSafari] = useState<boolean>(detectIsIOSSafari);
+  const [isIOSInstallOpen, setIsIOSInstallOpen] = useState(false);
 
   const exportRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -161,6 +178,15 @@ export default function App() {
       standaloneQuery?.removeEventListener?.('change', syncStandalone);
     };
   }, [showToast]);
+
+  useEffect(() => {
+    if (!isIOSInstallOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsIOSInstallOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isIOSInstallOpen]);
 
   // Persist brand profile and active draft automatically
   useEffect(() => {
@@ -319,16 +345,22 @@ export default function App() {
   };
 
   const handleInstallApp = async () => {
-    if (!installPrompt) return;
-    try {
-      await installPrompt.prompt();
-      const { outcome } = await installPrompt.userChoice;
-      if (outcome === 'accepted') {
-        setIsStandaloneApp(true);
-        setInstallPrompt(null);
+    if (installPrompt) {
+      try {
+        await installPrompt.prompt();
+        const { outcome } = await installPrompt.userChoice;
+        if (outcome === 'accepted') {
+          setIsStandaloneApp(true);
+          setInstallPrompt(null);
+        }
+      } catch {
+        // Ignore install dismissal or unsupported prompt errors
       }
-    } catch {
-      // Ignore install dismissal or unsupported prompt errors
+      return;
+    }
+
+    if (isIOSSafari) {
+      setIsIOSInstallOpen(true);
     }
   };
 
@@ -525,7 +557,7 @@ export default function App() {
 
           {/* Utility Actions */}
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
-            {installPrompt && !isStandaloneApp && (
+            {!isStandaloneApp && (Boolean(installPrompt) || isIOSSafari) && (
               <button
                 type="button"
                 onClick={handleInstallApp}
@@ -750,6 +782,87 @@ export default function App() {
         onLoadQuote={handleLoadQuote}
         onDeleteQuote={handleDeleteQuote}
       />
+
+      {/* iPhone / iPad Safari Install Guide Modal */}
+      {isIOSInstallOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ios-install-title"
+          onClick={() => setIsIOSInstallOpen(false)}
+        >
+          <div
+            className="pb-safe w-full max-w-[380px] rounded-[20px] border border-slate-400/[0.16] bg-[#131C26] p-6 shadow-2xl shadow-black/60"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <QuotoLogo size={40} className="h-10 w-10 shrink-0" />
+                <div>
+                  <h2
+                    id="ios-install-title"
+                    className="text-[16px] font-semibold tracking-[-0.01em] text-[#F1F5F9]"
+                  >
+                    Install Quoto
+                  </h2>
+                  <p className="mt-0.5 text-[12.5px] text-[#94A3B8]">
+                    Add to your iPhone or iPad Home Screen
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsIOSInstallOpen(false)}
+                aria-label="Close install instructions"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-[#94A3B8] transition-colors hover:bg-[#1D2A38] hover:text-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+              >
+                <X className="h-4.5 w-4.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <ol className="mt-5 space-y-3.5 text-[14px] leading-relaxed text-[#CBD5E1]">
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1D2A38] text-[12px] font-semibold text-[#38BDF8]">
+                  1
+                </span>
+                <span>
+                  Tap the{' '}
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#F1F5F9]">
+                    Share
+                    <Share
+                      className="inline h-3.5 w-3.5 text-[#38BDF8]"
+                      aria-hidden="true"
+                    />
+                  </span>{' '}
+                  icon at the bottom of Safari.
+                </span>
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1D2A38] text-[12px] font-semibold text-[#34D399]">
+                  2
+                </span>
+                <span>
+                  Scroll down and tap{' '}
+                  <strong className="font-semibold text-[#F1F5F9]">
+                    &ldquo;Add to Home Screen&rdquo;
+                  </strong>{' '}
+                  to install Quoto with its dual-tone Q icon and full offline
+                  support.
+                </span>
+              </li>
+            </ol>
+
+            <button
+              type="button"
+              onClick={() => setIsIOSInstallOpen(false)}
+              className="mt-6 flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-[#1D2A38] px-4 text-[14px] font-semibold text-[#F1F5F9] transition-colors hover:bg-[#263647] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Subtle Toast Confirmation */}
       {toastMessage && (

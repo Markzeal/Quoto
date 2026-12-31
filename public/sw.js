@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quoto-v1';
+const CACHE_NAME = 'quoto-v2';
 
 const CORE_SHELL_URLS = [
   '/',
@@ -6,6 +6,10 @@ const CORE_SHELL_URLS = [
   '/manifest.json',
   '/favicon.svg',
   '/app-icon-maskable.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/icon-512-maskable.png',
+  '/apple-touch-icon.png',
 ];
 
 const STATIC_ASSET_EXT_RE =
@@ -15,7 +19,17 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_SHELL_URLS))
+      .then((cache) =>
+        Promise.allSettled(
+          CORE_SHELL_URLS.map((url) =>
+            fetch(url).then((response) => {
+              if (response && response.ok) {
+                return cache.put(url, response);
+              }
+            })
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
