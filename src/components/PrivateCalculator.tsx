@@ -53,8 +53,26 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
 }) => {
   const currencyMeta = CURRENCY_META[currency];
 
+  const blockInvalidNumberKeys = (
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') {
+      e.preventDefault();
+    }
+  };
+
+  const sanitizeNonNegative = (value: string, max?: number): string => {
+    const stripped = value.replace(/[-+eE]/g, '');
+    const clean = sanitizeNumericInput(stripped);
+    if (clean === '') return '';
+    const parsed = Number.parseFloat(clean);
+    if (!Number.isFinite(parsed) || parsed < 0) return '0';
+    if (typeof max === 'number' && parsed > max) return String(max);
+    return clean;
+  };
+
   const handleCostChange = (key: keyof CostInputs, value: string) => {
-    const clean = sanitizeNumericInput(value);
+    const clean = sanitizeNonNegative(value);
     onUpdateDraft((prev) => ({
       ...prev,
       costs: {
@@ -77,11 +95,16 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
     }));
   };
 
+  const handleProfitValueChange = (value: string) => {
+    const clean = sanitizeNonNegative(value);
+    onUpdateDraft((prev) => ({
+      ...prev,
+      profitValue: clean,
+    }));
+  };
+
   const handleDepositPercentChange = (value: string) => {
-    const clean = sanitizeNumericInput(value);
-    const num = Number.parseFloat(clean);
-    const clamped =
-      clean === '' ? '' : Number.isFinite(num) && num > 100 ? '100' : clean;
+    const clamped = sanitizeNonNegative(value, 100);
     onUpdateDraft((prev) => ({
       ...prev,
       depositPercent: clamped,
@@ -143,7 +166,7 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                 onUpdateDraft((prev) => ({ ...prev, orderTitle: e.target.value }))
               }
               placeholder="e.g., Custom 2-Piece Linen Set"
-              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[15px] text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
             />
           </div>
 
@@ -163,7 +186,7 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                 onUpdateDraft((prev) => ({ ...prev, orderNote: e.target.value }))
               }
               placeholder="e.g., Includes tailored trousers & top · Ready in 5 days"
-              className="w-full resize-none rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 py-2.5 text-[14px] leading-relaxed text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+              className="w-full resize-none rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 py-2.5 text-base leading-relaxed text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[14px]"
             />
           </div>
 
@@ -186,7 +209,7 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                 }))
               }
               placeholder="Prepared for..."
-              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[15px] text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
             />
           </div>
         </div>
@@ -243,9 +266,10 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                     inputMode="decimal"
                     autoComplete="off"
                     value={draft.costs[field.key]}
+                    onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleCostChange(field.key, e.target.value)}
                     placeholder={field.placeholder}
-                    className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-8 pr-3.5 text-[15px] font-medium text-[#F1F5F9] placeholder:text-[#475569] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                    className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-8 pr-3.5 text-base font-medium text-[#F1F5F9] placeholder:text-[#475569] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
                   />
                 </div>
               </div>
@@ -323,14 +347,10 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                   inputMode="decimal"
                   aria-label="Custom target profit percentage"
                   value={draft.profitValue}
-                  onChange={(e) =>
-                    onUpdateDraft((prev) => ({
-                      ...prev,
-                      profitValue: sanitizeNumericInput(e.target.value),
-                    }))
-                  }
+                  onKeyDown={blockInvalidNumberKeys}
+                  onChange={(e) => handleProfitValueChange(e.target.value)}
                   placeholder="Custom"
-                  className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-3.5 pr-8 text-[15px] font-medium text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                  className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-3.5 pr-8 text-base font-medium text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
                 />
                 <span
                   className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[14px] font-medium text-[#64748B]"
@@ -353,14 +373,10 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                 inputMode="decimal"
                 aria-label="Flat profit amount"
                 value={draft.profitValue}
-                onChange={(e) =>
-                  onUpdateDraft((prev) => ({
-                    ...prev,
-                    profitValue: sanitizeNumericInput(e.target.value),
-                  }))
-                }
+                onKeyDown={blockInvalidNumberKeys}
+                onChange={(e) => handleProfitValueChange(e.target.value)}
                 placeholder="Enter desired profit amount"
-                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-8 pr-3.5 text-[15px] font-medium text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-8 pr-3.5 text-base font-medium text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
               />
             </div>
           )}
@@ -470,9 +486,10 @@ export const PrivateCalculator: React.FC<PrivateCalculatorProps> = ({
                     inputMode="decimal"
                     aria-label="Custom deposit percentage"
                     value={draft.depositPercent}
+                    onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleDepositPercentChange(e.target.value)}
                     placeholder="Custom %"
-                    className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-3.5 pr-8 text-[15px] font-medium text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                    className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] pl-3.5 pr-8 text-base font-medium text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
                   />
                   <span
                     className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[14px] font-medium text-[#64748B]"

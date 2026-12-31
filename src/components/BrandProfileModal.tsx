@@ -201,7 +201,7 @@ export const BrandProfileModal: React.FC<BrandProfileModalProps> = ({
                 setForm((prev) => ({ ...prev, businessName: e.target.value }))
               }
               placeholder="e.g., Atelier Kemi"
-              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[15px] text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[15px]"
             />
           </div>
 
@@ -252,7 +252,7 @@ export const BrandProfileModal: React.FC<BrandProfileModalProps> = ({
                 setForm((prev) => ({ ...prev, contactInfo: e.target.value }))
               }
               placeholder="e.g., WhatsApp: +234 809 555 0148 · @atelierkemi"
-              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[14.5px] text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+              className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[14.5px]"
             />
           </div>
 
@@ -284,7 +284,7 @@ export const BrandProfileModal: React.FC<BrandProfileModalProps> = ({
                   setForm((prev) => ({ ...prev, bankName: e.target.value }))
                 }
                 placeholder="e.g., GTBank"
-                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[14.5px] text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[14.5px]"
               />
             </div>
 
@@ -304,7 +304,7 @@ export const BrandProfileModal: React.FC<BrandProfileModalProps> = ({
                   setForm((prev) => ({ ...prev, accountNumber: e.target.value }))
                 }
                 placeholder="e.g., 0124 889 402"
-                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[14.5px] text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[14.5px]"
               />
             </div>
 
@@ -323,7 +323,7 @@ export const BrandProfileModal: React.FC<BrandProfileModalProps> = ({
                   setForm((prev) => ({ ...prev, accountName: e.target.value }))
                 }
                 placeholder="e.g., Atelier Kemi Studio"
-                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[14.5px] text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25"
+                className="h-11 w-full rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-base text-[#F1F5F9] placeholder:text-[#64748B] transition-colors focus:border-[#38BDF8] focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/25 sm:text-[14.5px]"
               />
             </div>
           </div>

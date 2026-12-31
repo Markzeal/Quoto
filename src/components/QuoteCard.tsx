@@ -125,6 +125,24 @@ export const QuoteCard: React.FC<QuoteCardProps> = ({
   const hasContactInfo = Boolean(brand.contactInfo.trim());
   const showFooter = Boolean(validityDays || hasPaymentDetails || hasContactInfo);
 
+  const formattedFinalPrice = formatMoney(finalPrice, brand.currency);
+  const formattedDepositAmount = formatMoney(depositAmount, brand.currency);
+  const formattedBalanceAmount = formatMoney(balanceAmount, brand.currency);
+
+  const priceSizeClass =
+    formattedFinalPrice.length <= 9
+      ? 'text-[36px]'
+      : formattedFinalPrice.length <= 12
+        ? 'text-[28px]'
+        : formattedFinalPrice.length <= 15
+          ? 'text-[23px]'
+          : 'text-[19px]';
+
+  const splitSizeClass =
+    Math.max(formattedDepositAmount.length, formattedBalanceAmount.length) >= 13
+      ? 'text-[13.5px]'
+      : 'text-[16px]';
+
   return (
     <article
       className="w-[420px] select-none overflow-hidden rounded-[16px] px-8 py-9"
@@ -254,10 +272,10 @@ export const QuoteCard: React.FC<QuoteCardProps> = ({
         </div>
 
         <div
-          className="mt-2 text-[36px] font-bold leading-none tracking-[-0.025em] tabular-nums"
+          className={`mt-2 whitespace-nowrap font-bold leading-none tracking-[-0.025em] tabular-nums ${priceSizeClass}`}
           style={{ color: tokens.inkPrimary }}
         >
-          {formatMoney(finalPrice, brand.currency)}
+          {formattedFinalPrice}
         </div>
 
         {depositEnabled && finalPrice > 0 && (
@@ -275,10 +293,10 @@ export const QuoteCard: React.FC<QuoteCardProps> = ({
                   Deposit to Start ({depositPercent}%)
                 </div>
                 <div
-                  className="mt-1 text-[16px] font-semibold tabular-nums"
+                  className={`mt-1 whitespace-nowrap font-semibold tabular-nums ${splitSizeClass}`}
                   style={{ color: tokens.inkPrimary }}
                 >
-                  {formatMoney(depositAmount, brand.currency)}
+                  {formattedDepositAmount}
                 </div>
               </div>
               <div className="text-right">
@@ -289,10 +307,10 @@ export const QuoteCard: React.FC<QuoteCardProps> = ({
                   Balance on Delivery
                 </div>
                 <div
-                  className="mt-1 text-[16px] font-semibold tabular-nums"
+                  className={`mt-1 whitespace-nowrap font-semibold tabular-nums ${splitSizeClass}`}
                   style={{ color: tokens.inkPrimary }}
                 >
-                  {formatMoney(balanceAmount, brand.currency)}
+                  {formattedBalanceAmount}
                 </div>
               </div>
             </div>

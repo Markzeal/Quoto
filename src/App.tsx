@@ -6,6 +6,7 @@ import {
   FileText,
   History,
   Play,
+  Smartphone,
 } from 'lucide-react';
 import { BrandProfileModal } from './components/BrandProfileModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
@@ -49,6 +50,11 @@ import {
 
 type MobileTab = 'calculator' | 'preview';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
 const INTRO_SESSION_KEY = 'quoto_intro_seen';
 
 function shouldShowIntroInitially(): boolean {
@@ -81,6 +87,16 @@ export default function App() {
   const [showIntro, setShowIntro] = useState<boolean>(shouldShowIntroInitially);
   const [introRevealing, setIntroRevealing] = useState(false);
   const [introRunId, setIntroRunId] = useState(0);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandaloneApp, setIsStandaloneApp] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone ===
+        true
+    );
+  });
 
   const exportRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -102,6 +118,49 @@ export default function App() {
       if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
     };
   }, []);
+
+  // Listen for native PWA install prompt & installed/standalone transitions
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const standaloneQuery = window.matchMedia?.('(display-mode: standalone)');
+    const syncStandalone = () => {
+      const runningStandalone =
+        Boolean(standaloneQuery?.matches) ||
+        (window.navigator as unknown as { standalone?: boolean }).standalone ===
+          true;
+      setIsStandaloneApp(runningStandalone);
+      if (runningStandalone) {
+        setInstallPrompt(null);
+      }
+    };
+
+    syncStandalone();
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setIsStandaloneApp(true);
+      setInstallPrompt(null);
+      showToast('Quoto installed on your device');
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    standaloneQuery?.addEventListener?.('change', syncStandalone);
+
+    return () => {
+      window.removeEventListener(
+        'beforeinstallprompt',
+        handleBeforeInstallPrompt
+      );
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      standaloneQuery?.removeEventListener?.('change', syncStandalone);
+    };
+  }, [showToast]);
 
   // Persist brand profile and active draft automatically
   useEffect(() => {
@@ -239,8 +298,38 @@ export default function App() {
   };
 
   const handleResetDraft = () => {
-    setDraft(createEmptyDraft());
-    showToast('Started a fresh quote');
+    const fresh = createEmptyDraft();
+    setDraft((prev) => ({
+      ...prev,
+      id: fresh.id,
+      referenceCode: fresh.referenceCode,
+      createdAt: fresh.createdAt,
+      orderTitle: '',
+      orderNote: '',
+      customerName: '',
+      costs: {
+        materials: '',
+        labor: '',
+        packaging: '',
+        delivery: '',
+        buffer: '',
+      },
+    }));
+    showToast('Ready for new quote');
+  };
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsStandaloneApp(true);
+        setInstallPrompt(null);
+      }
+    } catch {
+      // Ignore install dismissal or unsupported prompt errors
+    }
   };
 
   const handleSelectTheme = (theme: CardThemeId) => {
@@ -394,7 +483,7 @@ export default function App() {
         }`}
       >
       {/* Minimal Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-400/[0.14] bg-[#0B1117]/92 backdrop-blur-md">
+      <header className="pt-safe sticky top-0 z-30 select-none border-b border-slate-400/[0.14] bg-[#0B1117]/92 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-1.5 px-2.5 min-[390px]:gap-2 min-[390px]:px-4 sm:gap-4 sm:px-6">
           {/* Official Dual-Tone Q Mark + Crisp Wordmark */}
           <div className="flex shrink-0 items-center gap-1.5 min-[390px]:gap-2 sm:gap-2.5">
@@ -436,6 +525,19 @@ export default function App() {
 
           {/* Utility Actions */}
           <div className="flex shrink-0 items-center gap-0.5 sm:gap-2">
+            {installPrompt && !isStandaloneApp && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                title="Install Quoto app"
+                aria-label="Install Quoto app"
+                className="inline-flex h-10 w-[30px] items-center justify-center gap-1.5 rounded-[10px] border border-[#38BDF8]/35 bg-[#38BDF8]/12 text-[13px] font-medium text-[#38BDF8] transition-colors hover:bg-[#38BDF8]/20 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] min-[390px]:w-9 sm:w-auto sm:px-3"
+              >
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Install</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleTryExample}
@@ -524,7 +626,7 @@ export default function App() {
       {/* Main Responsive 2-Column Workspace */}
       <main
         className={`mx-auto max-w-[1180px] px-4 pt-5 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_456px] lg:items-start lg:gap-10 lg:py-8 ${
-          mobileTab === 'calculator' ? 'pb-28 lg:pb-12' : 'pb-10 lg:pb-12'
+          mobileTab === 'calculator' ? 'pb-mobile-calc lg:pb-12' : 'pb-12 lg:pb-12'
         }`}
       >
         {/* Left Column: Private Calculator */}
@@ -568,7 +670,7 @@ export default function App() {
 
       {/* Mobile Sticky Bottom Summary Bar (Calculator view only) */}
       {mobileTab === 'calculator' && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-400/[0.16] bg-[#131C26]/95 px-4 pt-2.5 pb-safe backdrop-blur-md lg:hidden">
+        <div className="pb-safe fixed inset-x-0 bottom-0 z-30 select-none border-t border-slate-400/[0.16] bg-[#131C26]/95 px-4 pt-2.5 backdrop-blur-md lg:hidden">
           <div className="mx-auto flex max-w-[600px] items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-4 tabular-nums">
               <div className="min-w-0">
