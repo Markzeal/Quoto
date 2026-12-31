@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Check, Copy, Download, Loader2, X } from 'lucide-react';
+import { Check, Copy, Download, Loader2, Share2, X } from 'lucide-react';
 import type { CardThemeId } from '../types/quoto';
 import { QuoteCard, type QuoteCardProps } from './QuoteCard';
 
@@ -9,9 +9,11 @@ interface QuoteCardPreviewModalProps {
   filename: string;
   previewImageUrl: string | null;
   isGeneratingPreview: boolean;
+  isSharing: boolean;
   isExporting: boolean;
   copiedText: boolean;
   onSelectTheme: (theme: CardThemeId) => void;
+  onShareCard: () => void;
   onDownloadPng: () => void;
   onCopyWhatsApp: () => void;
   onClose: () => void;
@@ -49,9 +51,11 @@ export const QuoteCardPreviewModal: React.FC<QuoteCardPreviewModalProps> = ({
   filename,
   previewImageUrl,
   isGeneratingPreview,
+  isSharing,
   isExporting,
   copiedText,
   onSelectTheme,
+  onShareCard,
   onDownloadPng,
   onCopyWhatsApp,
   onClose,
@@ -183,43 +187,55 @@ export const QuoteCardPreviewModal: React.FC<QuoteCardPreviewModalProps> = ({
 
         {/* Sticky Modal Action Bar */}
         <div className="border-t border-slate-400/[0.14] bg-[#131C26] px-5 py-4 pb-safe">
-          <div className="flex flex-col gap-2.5 sm:flex-row">
+          <div className="space-y-2.5">
             <button
               type="button"
-              onClick={onDownloadPng}
-              disabled={isExporting || isGeneratingPreview}
-              className="flex min-h-[46px] flex-[1.4] items-center justify-center gap-2 rounded-[12px] bg-[#38BDF8] px-4 text-[14.5px] font-semibold text-[#0B1117] transition-colors hover:bg-[#56C8FA] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+              onClick={onShareCard}
+              disabled={isSharing || isExporting || isGeneratingPreview}
+              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-3 text-sm font-semibold text-[#0B1117] transition hover:bg-[#7DD3FC] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
             >
-              {isExporting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Downloading...</span>
-                </>
-              ) : (
-                <>
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  <span>Download PNG</span>
-                </>
-              )}
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              <span>{isSharing ? 'Preparing...' : 'Share Card'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onCopyWhatsApp}
-              className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-4 text-[14px] font-medium text-[#F1F5F9] transition-colors hover:border-slate-400/35 hover:bg-[#192431] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
-            >
-              {copiedText ? (
-                <>
-                  <Check className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
-                  <span className="text-[#34D399]">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
-                  <span>Copy Text</span>
-                </>
-              )}
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={onDownloadPng}
+                disabled={isExporting || isSharing || isGeneratingPreview}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[13.5px] font-medium text-[#F1F5F9] transition-colors hover:border-slate-400/35 hover:bg-[#192431] disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+              >
+                {isExporting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Downloading...</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
+                    <span>Download PNG</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onCopyWhatsApp}
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-slate-400/[0.16] bg-[#0E151D] px-3.5 text-[13.5px] font-medium text-[#F1F5F9] transition-colors hover:border-slate-400/35 hover:bg-[#192431] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+              >
+                {copiedText ? (
+                  <>
+                    <Check className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+                    <span className="text-[#34D399]">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
+                    <span>Copy Text</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </div>

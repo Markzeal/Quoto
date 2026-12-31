@@ -8,14 +8,14 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #0B1117;
+    background-color: #06090D;
     color: #F1F5F9;
     color-scheme: dark;
   }
 
   body {
     margin: 0;
-    background-color: #0B1117;
+    background-color: #06090D;
     color: #F1F5F9;
     min-height: 100dvh;
     -webkit-font-smoothing: antialiased;
@@ -40,6 +40,180 @@
 
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Precision Stroke & Luminous Lockup — 3.8s (3800ms) Vector Splash Intro */
+@keyframes quoto-splash-badge-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes quoto-splash-glow-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes quoto-splash-q-ring {
+  0% {
+    stroke-dashoffset: 88.2;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes quoto-splash-q-tail {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 15.5;
+  }
+  3% {
+    opacity: 1;
+    stroke-dashoffset: 15.5;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes quoto-splash-lockup-glide {
+  0% {
+    transform: translate3d(var(--quoto-lockup-shift), 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes quoto-splash-wordmark-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes quoto-splash-caption-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes quoto-splash-sheen-glide {
+  0% {
+    opacity: 0;
+    transform: translateX(-44px);
+  }
+  14% {
+    opacity: 1;
+  }
+  86% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(108px);
+  }
+}
+
+@keyframes quoto-splash-lift-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes quoto-splash-void-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.quoto-splash-overlay {
+  will-change: opacity;
+  animation: quoto-splash-void-out 750ms cubic-bezier(0.4, 0, 0.2, 1) 3050ms forwards;
+}
+
+.quoto-splash-lift {
+  will-change: transform, opacity;
+  animation: quoto-splash-lift-out 750ms cubic-bezier(0.4, 0, 0.2, 1) 3050ms forwards;
+}
+
+.quoto-splash-lockup {
+  --quoto-lockup-shift: 108px;
+  will-change: transform;
+  animation: quoto-splash-lockup-glide 600ms cubic-bezier(0.22, 1, 0.36, 1) 1750ms both;
+}
+
+@media (min-width: 640px) {
+  .quoto-splash-lockup {
+    --quoto-lockup-shift: 124px;
+  }
+}
+
+.quoto-splash-badge {
+  will-change: transform, opacity;
+  animation: quoto-splash-badge-in 600ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+}
+
+.quoto-splash-glow {
+  will-change: transform, opacity;
+  animation: quoto-splash-glow-in 800ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.quoto-splash-q-ring {
+  stroke-dasharray: 88.2;
+  stroke-dashoffset: 88.2;
+  animation: quoto-splash-q-ring 850ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both;
+}
+
+.quoto-splash-q-tail {
+  stroke-dasharray: 15.5;
+  stroke-dashoffset: 15.5;
+  animation: quoto-splash-q-tail 400ms cubic-bezier(0.22, 1, 0.36, 1) 1350ms both;
+}
+
+.quoto-splash-wordmark {
+  will-change: transform, opacity;
+  animation: quoto-splash-wordmark-in 600ms cubic-bezier(0.22, 1, 0.36, 1) 1750ms both;
+}
+
+.quoto-splash-caption {
+  will-change: transform, opacity;
+  animation: quoto-splash-caption-in 550ms cubic-bezier(0.22, 1, 0.36, 1) 1900ms both;
+}
+
+.quoto-splash-sheen {
+  will-change: transform, opacity;
+  animation: quoto-splash-sheen-glide 900ms cubic-bezier(0.37, 0, 0.63, 1) 2000ms both;
 }
 
 @media (prefers-reduced-motion: reduce) {

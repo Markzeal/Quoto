@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Eye, Loader2 } from 'lucide-react';
+import { Check, Copy, Download, Eye, Loader2, Share2 } from 'lucide-react';
 import type { BrandProfile, CardThemeId, QuoteDraft } from '../types/quoto';
 import type { PricingCalculationResult } from '../utils/pricing';
 import { QuoteCard } from './QuoteCard';
@@ -9,10 +9,12 @@ interface QuotePreviewStudioProps {
   draft: QuoteDraft;
   pricing: PricingCalculationResult;
   isVisible: boolean;
+  isSharing: boolean;
   isExporting: boolean;
   copiedText: boolean;
   onSelectTheme: (theme: CardThemeId) => void;
   onOpenPreviewModal: () => void;
+  onShareCard: () => void;
   onDownloadPng: () => void;
   onCopyWhatsApp: () => void;
   onOpenBrandModal: () => void;
@@ -51,10 +53,12 @@ export const QuotePreviewStudio: React.FC<QuotePreviewStudioProps> = ({
   draft,
   pricing,
   isVisible,
+  isSharing,
   isExporting,
   copiedText,
   onSelectTheme,
   onOpenPreviewModal,
+  onShareCard,
   onDownloadPng,
   onCopyWhatsApp,
   onOpenBrandModal,
@@ -145,25 +149,35 @@ export const QuotePreviewStudio: React.FC<QuotePreviewStudioProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Studio Heading + Brand Prompt */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <div>
+      {/* Studio Heading + Preview / Brand Prompt */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="min-w-0">
           <h2 className="text-[19px] font-semibold tracking-[-0.015em] text-[#F1F5F9]">
             Customer Quote Card
           </h2>
           <p className="mt-0.5 text-[13px] text-[#94A3B8]">
-            Live customer-facing preview · tap card to inspect full size
+            Live preview · tap card to inspect full size
           </p>
         </div>
-        {brandMissing && (
+        <div className="flex shrink-0 items-center gap-1.5">
+          {brandMissing && (
+            <button
+              type="button"
+              onClick={onOpenBrandModal}
+              className="min-h-[38px] shrink-0 rounded-[10px] border border-slate-400/[0.16] px-3 text-[12.5px] font-medium text-[#38BDF8] transition-colors hover:border-[#38BDF8]/40 hover:bg-[#131C26] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+            >
+              Add Brand
+            </button>
+          )}
           <button
             type="button"
-            onClick={onOpenBrandModal}
-            className="min-h-[38px] shrink-0 rounded-[10px] border border-slate-400/[0.16] px-3 text-[12.5px] font-medium text-[#38BDF8] transition-colors hover:border-[#38BDF8]/40 hover:bg-[#131C26] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+            onClick={onOpenPreviewModal}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-[10px] border border-slate-400/[0.14] px-2.5 text-[12.5px] font-medium text-[#94A3B8] transition-colors hover:border-slate-400/30 hover:bg-[#131C26] hover:text-[#F1F5F9] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
           >
-            Add Brand
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Preview</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Curated 3-Theme Selector */}
@@ -237,22 +251,23 @@ export const QuotePreviewStudio: React.FC<QuotePreviewStudioProps> = ({
         </div>
       </div>
 
-      {/* Preview & Export Controls */}
+      {/* Share & Export Controls */}
       <div className="space-y-2.5">
         <button
           type="button"
-          onClick={onOpenPreviewModal}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#38BDF8] px-5 text-[15px] font-semibold text-[#0B1117] transition-colors hover:bg-[#56C8FA] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1117]"
+          onClick={onShareCard}
+          disabled={isSharing || isExporting}
+          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#38BDF8] px-4 py-3 text-sm font-semibold text-[#0B1117] transition hover:bg-[#7DD3FC] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B1117]"
         >
-          <Eye className="h-4 w-4" aria-hidden="true" />
-          <span>Preview Before Download</span>
+          <Share2 className="h-4 w-4" aria-hidden="true" />
+          <span>{isSharing ? 'Preparing...' : 'Share Card'}</span>
         </button>
 
         <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={onDownloadPng}
-            disabled={isExporting}
+            disabled={isExporting || isSharing}
             className="flex min-h-[46px] items-center justify-center gap-2 rounded-[14px] border border-slate-400/[0.16] bg-[#131C26] px-3.5 text-[13.5px] font-medium text-[#F1F5F9] transition-colors hover:border-slate-400/35 hover:bg-[#192431] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
           >
             {isExporting ? (
@@ -276,12 +291,13 @@ export const QuotePreviewStudio: React.FC<QuotePreviewStudioProps> = ({
             {copiedText ? (
               <>
                 <Check className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
-                <span className="text-[#34D399]">Copied Text</span>
+                <span className="text-[#34D399]">Copied</span>
               </>
             ) : (
               <>
                 <Copy className="h-4 w-4 text-[#94A3B8]" aria-hidden="true" />
-                <span>Copy Text</span>
+                <span className="sm:hidden">Copy Text</span>
+                <span className="hidden sm:inline">Copy WhatsApp</span>
               </>
             )}
           </button>

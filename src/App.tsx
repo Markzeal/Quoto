@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import {
   ArrowRight,
   Building2,
@@ -15,6 +14,7 @@ import { PrivateCalculator } from './components/PrivateCalculator';
 import { QuoteCard } from './components/QuoteCard';
 import { QuoteCardPreviewModal } from './components/QuoteCardPreviewModal';
 import { QuotePreviewStudio } from './components/QuotePreviewStudio';
+import { QuotoLogo } from './components/QuotoLogo';
 import type {
   BrandProfile,
   CardThemeId,
@@ -31,6 +31,10 @@ import {
   slugifyOrderTitle,
 } from './utils/pricing';
 import {
+  generateQuotePng,
+  shareOrDownloadQuoteCard,
+} from './utils/shareQuote';
+import {
   EXAMPLE_BRAND_PROFILE,
   createEmptyDraft,
   createExampleDraft,
@@ -45,6 +49,19 @@ import {
 
 type MobileTab = 'calculator' | 'preview';
 
+const INTRO_SESSION_KEY = 'quoto_intro_seen';
+
+function shouldShowIntroInitially(): boolean {
+  if (typeof window === 'undefined') return true;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('intro') === '1') return true;
+  try {
+    return sessionStorage.getItem(INTRO_SESSION_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
 export default function App() {
   const [brand, setBrand] = useState<BrandProfile>(() => loadBrandProfile());
   const [draft, setDraft] = useState<QuoteDraft>(() => loadActiveDraft());
@@ -57,10 +74,11 @@ export default function App() {
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState<boolean>(shouldShowIntroInitially);
   const [introRevealing, setIntroRevealing] = useState(false);
   const [introRunId, setIntroRunId] = useState(0);
 
@@ -161,14 +179,7 @@ export default function App() {
     if (!target) {
       throw new Error('Export target not ready');
     }
-    if (document.fonts?.ready) {
-      await document.fonts.ready;
-    }
-    return toPng(target, {
-      pixelRatio: 3,
-      cacheBust: true,
-      skipAutoScale: true,
-    });
+    return generateQuotePng(target);
   }, []);
 
   // Refresh the high-res preview image whenever the Preview Modal is open or theme/content changes
@@ -236,17 +247,38 @@ export default function App() {
     setDraft((prev) => ({ ...prev, theme }));
   };
 
-  const triggerPngDownload = (dataUrl: string, filename: string) => {
-    const link = document.createElement('a');
-    link.download = filename;
-    link.href = dataUrl;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleShareCard = async () => {
+    const target = exportRef.current;
+    if (!target || isSharing || isExporting) return;
+
+    setIsSharing(true);
+    try {
+      const result = await shareOrDownloadQuoteCard({
+        element: target,
+        orderTitle: draft.orderTitle,
+        businessName: brand.businessName.trim() || undefined,
+        customerName: draft.customerName.trim() || undefined,
+        formattedTotal: formatMoney(pricing.finalPrice, brand.currency),
+      });
+
+      if (result.status === 'downloaded') {
+        persistCurrentToHistory(draft, brand.currency, pricing.finalPrice);
+        showToast('Quote card saved to your device');
+      } else if (result.status === 'shared') {
+        persistCurrentToHistory(draft, brand.currency, pricing.finalPrice);
+        showToast('Quote card shared');
+      }
+      // If result.status === 'cancelled', exit silently without error or download
+    } catch (err) {
+      console.error('Quote share failed:', err);
+      showToast('Could not export image. Please try again.');
+    } finally {
+      setIsSharing(false);
+    }
   };
 
   const handleDownloadPng = async () => {
-    if (isExporting) return;
+    if (isExporting || isSharing) return;
 
     setIsExporting(true);
     try {
@@ -255,7 +287,13 @@ export default function App() {
           ? previewImageUrl
           : await renderCardToPngDataUrl();
 
-      triggerPngDownload(dataUrl, exportFilename);
+      const link = document.createElement('a');
+      link.download = exportFilename;
+      link.href = dataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
       persistCurrentToHistory(draft, brand.currency, pricing.finalPrice);
       showToast(`Saved ${exportFilename}`);
     } catch {
@@ -316,20 +354,25 @@ export default function App() {
     showToast('Brand profile saved');
   };
 
-  const handleReplayIntro = () => {
-    setIntroRevealing(false);
-    setIntroRunId((prev) => prev + 1);
-    setShowIntro(true);
-  };
-
   const handleIntroRevealStart = useCallback(() => {
     setIntroRevealing(true);
   }, []);
 
   const handleIntroComplete = useCallback(() => {
+    try {
+      sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage errors in private browsing
+    }
     setIntroRevealing(true);
     setShowIntro(false);
   }, []);
+
+  const handleReplayIntro = () => {
+    setIntroRevealing(false);
+    setIntroRunId((prev) => prev + 1);
+    setShowIntro(true);
+  };
 
   const workspaceVisible = !showIntro || introRevealing;
 
@@ -344,7 +387,7 @@ export default function App() {
         />
       )}
 
-      {/* Main App Workspace — hidden behind opaque void until final dissolve (7800ms) or Skip */}
+      {/* Main App Workspace — hidden behind opaque void until final lift/fade (3050ms) or Skip */}
       <div
         className={`min-h-dvh bg-[#0B1117] transition-opacity duration-500 ${
           workspaceVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
@@ -352,24 +395,15 @@ export default function App() {
       >
       {/* Minimal Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-400/[0.14] bg-[#0B1117]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
-          {/* Uniform Two-Tone Wordmark: primary color for 'Qu' + secondary color for 'oto' with dot on first 'o' */}
-          <div className="flex shrink-0 items-center">
+        <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-1.5 px-2.5 min-[390px]:gap-2 min-[390px]:px-4 sm:gap-4 sm:px-6">
+          {/* Official Dual-Tone Q Mark + Crisp Wordmark */}
+          <div className="flex shrink-0 items-center gap-1.5 min-[390px]:gap-2 sm:gap-2.5">
+            <QuotoLogo size={36} className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
             <span
-              className="inline-flex items-baseline text-[22px] font-bold leading-none tracking-[-0.03em] whitespace-nowrap"
+              className="text-[16.5px] font-bold leading-none tracking-[-0.03em] text-[#F1F5F9] whitespace-nowrap min-[390px]:text-[19px] sm:text-[21px]"
               aria-label="Quoto"
             >
-              <span className="text-[#38BDF8]">Qu</span>
-              <span className="text-[#94A3B8]">
-                <span className="relative inline-block">
-                  o
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-[1px] h-[4px] w-[4px] -translate-x-1/2 rounded-full bg-[#38BDF8]"
-                  />
-                </span>
-                to
-              </span>
+              Quoto
             </span>
           </div>
 
@@ -388,7 +422,7 @@ export default function App() {
                   onClick={() => handleCurrencyChange(symbol)}
                   aria-pressed={active}
                   title={CURRENCY_META[symbol].name}
-                  className={`flex h-8 w-7 items-center justify-center rounded-[8px] text-[13.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] sm:w-9 ${
+                  className={`flex h-8 w-[22px] items-center justify-center rounded-[8px] text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] min-[390px]:w-7 min-[390px]:text-[13px] sm:w-9 sm:text-[13.5px] ${
                     active
                       ? 'bg-[#1D2A38] text-[#38BDF8]'
                       : 'text-[#94A3B8] hover:text-[#F1F5F9]'
@@ -407,7 +441,7 @@ export default function App() {
               onClick={handleTryExample}
               title="Try a realistic example quote"
               aria-label="Try example quote"
-              className="inline-flex h-10 w-9 items-center justify-center gap-1.5 rounded-[10px] border border-slate-400/[0.14] bg-[#131C26] text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#38BDF8]/40 hover:text-[#38BDF8] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] sm:w-auto sm:px-3"
+              className="inline-flex h-10 w-[30px] items-center justify-center gap-1.5 rounded-[10px] border border-slate-400/[0.14] bg-[#131C26] text-[13px] font-medium text-[#F1F5F9] transition-colors hover:border-[#38BDF8]/40 hover:text-[#38BDF8] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] min-[390px]:w-9 sm:w-auto sm:px-3"
             >
               <FileText className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
               <span className="hidden sm:inline">Try Example</span>
@@ -418,7 +452,7 @@ export default function App() {
               onClick={() => setIsBrandOpen(true)}
               title="Brand Profile"
               aria-label="Open brand profile"
-              className="inline-flex h-10 w-9 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium text-[#94A3B8] transition-colors hover:bg-[#131C26] hover:text-[#F1F5F9] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] sm:w-auto sm:px-3"
+              className="inline-flex h-10 w-[30px] items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium text-[#94A3B8] transition-colors hover:bg-[#131C26] hover:text-[#F1F5F9] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] min-[390px]:w-9 sm:w-auto sm:px-3"
             >
               <Building2 className="h-4 w-4" aria-hidden="true" />
               <span className="hidden md:inline">Brand Profile</span>
@@ -430,7 +464,7 @@ export default function App() {
               onClick={() => setIsHistoryOpen(true)}
               title="Recent Quotes History"
               aria-label="Open recent quotes history"
-              className="inline-flex h-10 w-9 items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium text-[#94A3B8] transition-colors hover:bg-[#131C26] hover:text-[#F1F5F9] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] sm:w-auto sm:px-3"
+              className="inline-flex h-10 w-[30px] items-center justify-center gap-1.5 rounded-[10px] text-[13px] font-medium text-[#94A3B8] transition-colors hover:bg-[#131C26] hover:text-[#F1F5F9] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] min-[390px]:w-9 sm:w-auto sm:px-3"
             >
               <History className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">
@@ -443,7 +477,7 @@ export default function App() {
               onClick={handleReplayIntro}
               title="Replay Intro"
               aria-label="Replay Intro"
-              className="inline-flex h-10 w-9 items-center justify-center rounded-[10px] text-[#94A3B8] transition-colors hover:bg-[#131C26] hover:text-[#38BDF8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] sm:w-10"
+              className="inline-flex h-10 w-[30px] items-center justify-center rounded-[10px] text-[#94A3B8] transition-colors hover:bg-[#131C26] hover:text-[#38BDF8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] min-[390px]:w-9 sm:w-10"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -519,10 +553,12 @@ export default function App() {
             draft={draft}
             pricing={pricing}
             isVisible={mobileTab === 'preview'}
+            isSharing={isSharing}
             isExporting={isExporting}
             copiedText={copiedText}
             onSelectTheme={handleSelectTheme}
             onOpenPreviewModal={() => setIsPreviewModalOpen(true)}
+            onShareCard={handleShareCard}
             onDownloadPng={handleDownloadPng}
             onCopyWhatsApp={handleCopyWhatsApp}
             onOpenBrandModal={() => setIsBrandOpen(true)}
@@ -586,9 +622,11 @@ export default function App() {
         filename={exportFilename}
         previewImageUrl={previewImageUrl}
         isGeneratingPreview={isGeneratingPreview}
+        isSharing={isSharing}
         isExporting={isExporting}
         copiedText={copiedText}
         onSelectTheme={handleSelectTheme}
+        onShareCard={handleShareCard}
         onDownloadPng={handleDownloadPng}
         onCopyWhatsApp={handleCopyWhatsApp}
         onClose={() => setIsPreviewModalOpen(false)}

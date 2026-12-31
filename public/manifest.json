@@ -1,0 +1,23 @@
+{
+  "name": "Quoto — Smart Pricing & Quote Cards",
+  "short_name": "Quoto",
+  "description": "Calculate costs and profit privately, then export clean customer Quote Cards for WhatsApp and Instagram DMs.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#06090D",
+  "theme_color": "#06090D",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/app-icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,27 +1,47 @@
 <!doctype html>
-<html lang="en" class="dark bg-[#06090D]">
+<html lang="en" class="dark" style="background-color: #06090D;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Quoto — Private Order Pricing & Editorial Quote Cards</title>
+
+    <!-- Core Metadata -->
+    <title>Quoto — Private Pricing & Instant Quote Cards</title>
     <meta
       name="description"
-      content="Calculate profitable order prices privately and export clean, editorial Customer Quote Card PNGs ready for WhatsApp and Instagram DMs."
+      content="Calculate your exact costs and profit privately, then turn the final price into a clean, branded Quote Card image for WhatsApp and Instagram DMs in seconds."
     />
-    <meta property="og:title" content="Quoto — Private Order Pricing & Editorial Quote Cards" />
+    <meta name="theme-color" content="#06090D" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Quoto" />
+
+    <!-- Favicon & Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Open Graph (WhatsApp, LinkedIn, Facebook) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://your-quoto-url.vercel.app/" />
+    <meta property="og:title" content="Quoto — Instant Quote Cards for Smart Vendors" />
     <meta
       property="og:description"
-      content="Calculate profitable order prices privately and export clean, editorial Customer Quote Card PNGs ready for WhatsApp and Instagram DMs."
+      content="Price orders privately, protect your profit margin, and send clean branded Quote Cards straight to customer DMs."
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://your-quoto-url.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#06090D" />
-    <style>
-      html,
-      body {
-        background-color: #06090d;
-      }
-    </style>
+    <meta name="twitter:title" content="Quoto — Instant Quote Cards for Smart Vendors" />
+    <meta
+      name="twitter:description"
+      content="Price orders privately, protect your profit margin, and send clean branded Quote Cards straight to customer DMs."
+    />
+    <meta name="twitter:image" content="https://your-quoto-url.vercel.app/og-image.png" />
+
+    <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -30,7 +50,10 @@
       crossorigin="anonymous"
     />
   </head>
-  <body class="bg-[#06090D] text-[#F1F5F9] antialiased selection:bg-[#38BDF8]/25 selection:text-[#F1F5F9]">
+  <body
+    style="background-color: #06090D; margin: 0;"
+    class="text-[#F1F5F9] antialiased selection:bg-[#38BDF8]/25 selection:text-[#F1F5F9]"
+  >
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
