@@ -61,6 +61,7 @@ export default function App() {
   const [copiedText, setCopiedText] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showIntro, setShowIntro] = useState(true);
+  const [introRevealing, setIntroRevealing] = useState(false);
   const [introRunId, setIntroRunId] = useState(0);
 
   const exportRef = useRef<HTMLDivElement | null>(null);
@@ -316,16 +317,39 @@ export default function App() {
   };
 
   const handleReplayIntro = () => {
+    setIntroRevealing(false);
     setIntroRunId((prev) => prev + 1);
     setShowIntro(true);
   };
 
+  const handleIntroRevealStart = useCallback(() => {
+    setIntroRevealing(true);
+  }, []);
+
   const handleIntroComplete = useCallback(() => {
+    setIntroRevealing(true);
     setShowIntro(false);
   }, []);
 
+  const workspaceVisible = !showIntro || introRevealing;
+
   return (
-    <div className="min-h-dvh bg-[#0B1117] text-[#F1F5F9]">
+    <div className="min-h-dvh bg-[#06090D] text-[#F1F5F9]">
+      {/* Cinematic Splash Intro renders first above everything with zero app flicker */}
+      {showIntro && (
+        <IntroSplash
+          key={introRunId}
+          onRevealStart={handleIntroRevealStart}
+          onComplete={handleIntroComplete}
+        />
+      )}
+
+      {/* Main App Workspace — hidden behind opaque void until final dissolve (7800ms) or Skip */}
+      <div
+        className={`min-h-dvh bg-[#0B1117] transition-opacity duration-500 ${
+          workspaceVisible ? 'opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+      >
       {/* Minimal Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-400/[0.14] bg-[#0B1117]/92 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
@@ -600,11 +624,7 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* Cinematic Splash Intro (unmounts completely upon completion) */}
-      {showIntro && (
-        <IntroSplash key={introRunId} onComplete={handleIntroComplete} />
-      )}
+      </div>
     </div>
   );
 }

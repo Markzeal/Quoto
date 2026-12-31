@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 interface IntroSplashProps {
   onComplete: () => void;
+  onRevealStart?: () => void;
 }
 
 interface Point2D {
@@ -19,12 +20,12 @@ interface OpticalShard {
   // Target assembled coordinates in viewport CSS px
   tx: number;
   ty: number;
-  // Live kinematic state updated via deltaTime
+  // Live kinematic state updated strictly via deltaTime
   x: number;
   y: number;
   rot: number;
   tilt: number;
-  // Phase 1 scattered start & slow drift
+  // Phase 1 scattered start & slow weightless drift
   sx: number;
   sy: number;
   driftX: number;
@@ -34,13 +35,13 @@ interface OpticalShard {
   sScale: number;
   sTilt: number;
   tiltSpeed: number;
-  // Snap coordinates captured at start of Phase 2
+  // Captured starting state when Phase 2 assembly begins
   mergeStartX: number;
   mergeStartY: number;
   mergeStartRot: number;
   mergeStartTilt: number;
-  mergeDelay: number;
-  // Phase 4 shatter kinematics (stepped via deltaTime)
+  mergeDelay: number; // Soft per-shard stagger (0ms to 450ms)
+  // Phase 4 slow-motion break-off kinematics (stepped via deltaTime)
   vx: number;
   vy: number;
   spin: number;
@@ -49,14 +50,13 @@ interface OpticalShard {
   drag: number;
   fadeRate: number;
   glintAngle: number;
-  // Angular polygon geometry (3 to 5 sharp vertices around 0,0)
+  // Irregular angular polygon (3 to 5 sharp vertices around 0,0)
   vertices: Point2D[];
   radius: number;
   litEdgeIndices: number[];
   shadowEdgeIndices: number[];
   creaseIndex: number;
   // Position-mapped dual-tone glass color (#38BDF8 -> #34D399)
-  uPos: number;
   rgb: RGB;
   tintAlpha: number;
 }
@@ -87,21 +87,22 @@ interface FractureBranch {
   isSecondary: boolean;
 }
 
-// Exact 5.5-second (5500ms) 4-phase choreography
-const TOTAL_DURATION_MS = 5500;
-const PHASE1_END_MS = 1200; // 0 -> 1200ms: Void & drifting dual-tone shards
-const PHASE2_END_MS = 2300; // 1200 -> 2300ms: Weighted magnetic merge
-const CROSSFADE_START_MS = 2080; // 220ms smooth cross-fade into solid glass wordmark
-const SHOCKWAVE_MS = 2300; // Crisp refractive shockwave on merge lock
-const SWEEP_START_MS = 2400; // 2400 -> 3750ms = exact 1.35s calm specular light glide
-const SWEEP_END_MS = 3750;
-const PHASE3_END_MS = 3950; // Calm hold on solid beveled glass before cracking
-const CRACK_DURATION_MS = 400; // Exact 400ms branching hairline stress fractures
-const SHATTER_START_MS = PHASE3_END_MS + CRACK_DURATION_MS; // 4350ms
-const VOID_FADE_START_MS = 4500; // 4500 -> 5500ms: Smooth obsidian void dissolve
+// Exact 9.0-second (9000ms) slow-motion 4-phase choreography
+const TOTAL_DURATION_MS = 9000;
+const PHASE1_FADEIN_MS = 700; // 0 -> 700ms: Smooth fade-in of scattered shards
+const PHASE1_END_MS = 1800; // 0 -> 1800ms (1.8s): Slow Void & Weightless Shards
+const PHASE2_END_MS = 4300; // 1800 -> 4300ms (2.5s): Slow-Motion Glass Assembly
+const CROSSFADE_START_MS = 3900; // 3900 -> 4300ms (400ms): Soft cross-fade to solid glass wordmark
+const SWEEP_START_MS = 4450; // 4450 -> 6450ms (2.0s): Slow, silky diagonal light glide
+const SWEEP_END_MS = 6450;
+const PHASE3_END_MS = 6800; // 6450 -> 6800ms (350ms): Calm hold before cracking
+const CRACK_DURATION_MS = 700; // 6800 -> 7500ms (0.7s): Slow spreading hairline fractures
+const SHATTER_START_MS = PHASE3_END_MS + CRACK_DURATION_MS; // 7500ms
+const VOID_FADE_START_MS = 7800; // 7800 -> 9000ms (1.2s): Smooth #06090D void dissolve
+const PASS_THROUGH_MS = 8500;
 
 const SKY_BLUE: RGB = { r: 56, g: 189, b: 248 }; // #38BDF8 (Primary)
-const ICE_TEAL: RGB = { r: 54, g: 202, b: 202 }; // Smooth center blend
+const ICE_TEAL: RGB = { r: 54, g: 202, b: 202 }; // Center blend
 const EMERALD: RGB = { r: 52, g: 211, b: 153 }; // #34D399 (Secondary)
 
 function clamp01(value: number): number {
@@ -134,14 +135,22 @@ function rgbaStr(c: RGB, alpha: number): string {
   return `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha.toFixed(3)})`;
 }
 
+function easeInOutSine(t: number): number {
+  const c = clamp01(t);
+  return -(Math.cos(Math.PI * c) - 1) / 2;
+}
+
 function easeInOutCubic(t: number): number {
   const c = clamp01(t);
   return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
 }
 
-function easeOutQuart(t: number): number {
+/**
+ * Very gentle sine/cubic ease-in-out curve for smooth, zero-snap slow-motion convergence.
+ */
+function easeGentleAssembly(t: number): number {
   const c = clamp01(t);
-  return 1 - Math.pow(1 - c, 4);
+  return easeInOutSine(c) * 0.55 + easeInOutCubic(c) * 0.45;
 }
 
 function easeOutCubic(t: number): number {
@@ -149,16 +158,8 @@ function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - c, 3);
 }
 
-function easeMagneticSnap(t: number): number {
-  const c = clamp01(t);
-  const cubic = easeInOutCubic(c);
-  const quart = easeOutQuart(c);
-  return cubic * (1 - c * 0.42) + quart * (c * 0.42);
-}
-
 /**
- * Draws the bold "Quoto" silhouette including the signature dot centered above
- * the first 'o' and returns measured bounds.
+ * Draws the bold "Quoto" silhouette (including signature dot over the first 'o').
  */
 function fillWordmarkSilhouette(
   ctx: CanvasRenderingContext2D,
@@ -234,12 +235,7 @@ function strokeWordmarkSilhouette(
 }
 
 /**
- * Renders the sculpted dual-tone optical glass "Quoto" wordmark offscreen:
- * - Continuous horizontal-diagonal gradient: Primary #38BDF8 -> ice-teal -> Secondary #34D399
- * - Frosted upper-half reflection (rgba(248,250,252,0.35) fading mid-letter)
- * - Crisp 1px bright white inner top-edge bevel highlight
- * - Subtle restrained #38BDF8 -> #34D399 outer glass rim glow
- * - Faint internal crystal seam lines
+ * Renders the solid beveled dual-tone optical glass "Quoto" wordmark offscreen.
  */
 function buildDualToneGlassWordmark(
   maskCanvas: HTMLCanvasElement,
@@ -272,7 +268,7 @@ function buildDualToneGlassWordmark(
 
   ctx.scale(dpr, dpr);
 
-  // Layer 1: Restrained, classy translucent #38BDF8 -> #34D399 outer glass rim glow
+  // Layer 1: Restrained translucent #38BDF8 -> #34D399 outer glass rim glow
   if (!boostedClarity) {
     ctx.save();
     ctx.lineJoin = 'round';
@@ -285,12 +281,12 @@ function buildDualToneGlassWordmark(
     outerGlowGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.16)');
     outerGlowGrad.addColorStop(0.5, 'rgba(54, 202, 202, 0.14)');
     outerGlowGrad.addColorStop(1.0, 'rgba(52, 211, 153, 0.16)');
-    ctx.lineWidth = Math.max(3.2, fontSize * 0.032);
+    ctx.lineWidth = Math.max(3.0, fontSize * 0.03);
     ctx.strokeStyle = outerGlowGrad;
     strokeWordmarkSilhouette(ctx, cx, cy, fontSize, 0, 0);
 
-    // Subtle chromatic rim dispersion micro-strokes
-    ctx.lineWidth = 1.05;
+    // Subtle chromatic dispersion micro-strokes
+    ctx.lineWidth = 1.0;
     ctx.strokeStyle = 'rgba(248, 250, 252, 0.24)';
     strokeWordmarkSilhouette(ctx, cx, cy, fontSize, -0.85, -0.7);
     const rimTintGrad = ctx.createLinearGradient(
@@ -316,14 +312,13 @@ function buildDualToneGlassWordmark(
     bCtx.scale(dpr, dpr);
     bCtx.drawImage(maskCanvas, 0, 0);
 
-    // Base dark smoked crystal volume so translucent glass reads with real weight
     bCtx.globalCompositeOperation = 'source-in';
     bCtx.fillStyle = boostedClarity
       ? 'rgba(11, 17, 23, 0.16)'
       : 'rgba(11, 17, 23, 0.34)';
     bCtx.fillRect(0, 0, boxWidth, boxHeight);
 
-    // Continuous horizontal-diagonal Primary Sky-Blue -> Ice-Teal -> Secondary Emerald crystal gradient
+    // Smooth horizontal-diagonal Sky-Blue -> Ice-Teal -> Emerald optical glass gradient
     bCtx.globalCompositeOperation = 'source-atop';
     const dualGrad = bCtx.createLinearGradient(
       bounds.left,
@@ -331,8 +326,8 @@ function buildDualToneGlassWordmark(
       bounds.left + bounds.width,
       botY
     );
-    const bodyAlpha = boostedClarity ? 0.62 : 0.40;
-    const midAlpha = boostedClarity ? 0.54 : 0.34;
+    const bodyAlpha = boostedClarity ? 0.58 : 0.40;
+    const midAlpha = boostedClarity ? 0.50 : 0.34;
     dualGrad.addColorStop(0.0, `rgba(56, 189, 248, ${bodyAlpha})`);
     dualGrad.addColorStop(0.32, `rgba(56, 194, 236, ${bodyAlpha})`);
     dualGrad.addColorStop(0.52, `rgba(54, 202, 202, ${midAlpha})`);
@@ -341,15 +336,15 @@ function buildDualToneGlassWordmark(
     bCtx.fillStyle = dualGrad;
     bCtx.fillRect(0, 0, boxWidth, boxHeight);
 
-    // Soft frosted upper-half reflection (rgba(248,250,252,0.35) fading mid-letter) + deeper lower half
+    // Frosted upper-half glass reflection fading cleanly mid-letter
     const frostGrad = bCtx.createLinearGradient(0, topY, 0, botY);
     frostGrad.addColorStop(
       0.0,
-      boostedClarity ? 'rgba(248, 250, 252, 0.46)' : 'rgba(248, 250, 252, 0.35)'
+      boostedClarity ? 'rgba(248, 250, 252, 0.44)' : 'rgba(248, 250, 252, 0.35)'
     );
     frostGrad.addColorStop(
       0.34,
-      boostedClarity ? 'rgba(248, 250, 252, 0.18)' : 'rgba(248, 250, 252, 0.13)'
+      boostedClarity ? 'rgba(248, 250, 252, 0.16)' : 'rgba(248, 250, 252, 0.12)'
     );
     frostGrad.addColorStop(0.50, 'rgba(248, 250, 252, 0.0)');
     frostGrad.addColorStop(
@@ -362,19 +357,18 @@ function buildDualToneGlassWordmark(
     );
     frostGrad.addColorStop(
       1.0,
-      boostedClarity ? 'rgba(248, 250, 252, 0.24)' : 'rgba(248, 250, 252, 0.15)'
+      boostedClarity ? 'rgba(248, 250, 252, 0.22)' : 'rgba(248, 250, 252, 0.15)'
     );
     bCtx.fillStyle = frostGrad;
     bCtx.fillRect(0, 0, boxWidth, boxHeight);
 
-    // Subtle internal crystal seam lines visible within the glass letters
+    // Fine internal crystal seam lines
     bCtx.save();
     bCtx.lineWidth = 0.65;
     const seamCount = 22;
     for (let i = 0; i < seamCount; i++) {
       const u = i / seamCount;
       const seamRgb = lerpDualToneRgb(u);
-      // Deterministic pseudo-random geometry so base & boosted clarity layers align identically
       const seedA = Math.sin(i * 12.9898) * 43758.5453;
       const randA = seedA - Math.floor(seedA);
       const seedB = Math.sin((i + 7) * 78.233) * 43758.5453;
@@ -395,8 +389,8 @@ function buildDualToneGlassWordmark(
       bCtx.lineTo(x2, y2);
       bCtx.strokeStyle =
         i % 2 === 0
-          ? rgbaStr(seamRgb, boostedClarity ? 0.26 : 0.16)
-          : `rgba(248, 250, 252, ${boostedClarity ? 0.22 : 0.13})`;
+          ? rgbaStr(seamRgb, boostedClarity ? 0.24 : 0.15)
+          : `rgba(248, 250, 252, ${boostedClarity ? 0.20 : 0.13})`;
       bCtx.stroke();
     }
     bCtx.restore();
@@ -413,7 +407,7 @@ function buildDualToneGlassWordmark(
       tbCtx.drawImage(maskCanvas, 0.45, 1.45);
       tbCtx.globalCompositeOperation = 'source-in';
       tbCtx.fillStyle = boostedClarity
-        ? 'rgba(248, 250, 252, 0.96)'
+        ? 'rgba(248, 250, 252, 0.94)'
         : 'rgba(248, 250, 252, 0.85)';
       tbCtx.fillRect(0, 0, boxWidth, boxHeight);
 
@@ -421,7 +415,7 @@ function buildDualToneGlassWordmark(
       bCtx.drawImage(topBevel, 0, 0, boxWidth, boxHeight);
     }
 
-    // Subtle bottom inner refraction rim matching the sky-blue -> emerald flow
+    // Subtle dual-tone inner bottom refraction rim
     const bottomBevel = document.createElement('canvas');
     bottomBevel.width = Math.round(boxWidth * dpr);
     bottomBevel.height = Math.round(boxHeight * dpr);
@@ -438,9 +432,9 @@ function buildDualToneGlassWordmark(
         bounds.left + bounds.width,
         cy
       );
-      botRimGrad.addColorStop(0, 'rgba(56, 189, 248, 0.48)');
-      botRimGrad.addColorStop(0.5, 'rgba(54, 202, 202, 0.42)');
-      botRimGrad.addColorStop(1, 'rgba(52, 211, 153, 0.48)');
+      botRimGrad.addColorStop(0, 'rgba(56, 189, 248, 0.46)');
+      botRimGrad.addColorStop(0.5, 'rgba(54, 202, 202, 0.40)');
+      botRimGrad.addColorStop(1, 'rgba(52, 211, 153, 0.46)');
       bbCtx.fillStyle = botRimGrad;
       bbCtx.fillRect(0, 0, boxWidth, boxHeight);
 
@@ -451,7 +445,7 @@ function buildDualToneGlassWordmark(
     ctx.drawImage(bodyCanvas, 0, 0, boxWidth, boxHeight);
   }
 
-  // Layer 3: Crisp hairline glass outline combining white specular top + dual-tone lower edge
+  // Layer 3: Crisp hairline glass outline
   ctx.save();
   ctx.lineJoin = 'round';
   const outlineGrad = ctx.createLinearGradient(
@@ -473,8 +467,7 @@ function buildDualToneGlassWordmark(
 }
 
 /**
- * Generates an irregular angular crystal polygon (3 to 5 sharp vertices)
- * and classifies top-left lit bevel edges vs opposite dark/refractive edges.
+ * Generates an irregular angular crystal polygon (3 to 5 sharp vertices).
  */
 function buildOpticalPolygon(baseRadius: number): {
   vertices: Point2D[];
@@ -536,7 +529,11 @@ function buildOpticalPolygon(baseRadius: number): {
   };
 }
 
-function generateDualToneScene(viewportW: number, viewportH: number, dpr: number) {
+function generateSlowMotionScene(
+  viewportW: number,
+  viewportH: number,
+  dpr: number
+) {
   const fontSize = Math.round(
     Math.max(54, Math.min(138, viewportW * 0.175))
   );
@@ -621,29 +618,29 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
         const ty = boxOriginY + syLocal;
         const uPos = clamp01((sxLocal - bounds.left) / Math.max(1, bounds.width));
         const rgb = lerpDualToneRgb(uPos);
-        const tintAlpha = 0.28 + Math.random() * 0.14; // 0.28 to 0.42
+        const tintAlpha = 0.28 + Math.random() * 0.14;
 
         letterAnchors.push({ x: tx, y: ty, u: uPos });
 
-        // Depth-layered scatter across the dark midnight void
+        // Depth-layered scatter across the dark obsidian void
         const scatterAngle =
-          Math.atan2(ty - cy, tx - cx) + (Math.random() - 0.5) * 1.5;
-        const maxRadius = Math.hypot(viewportW, viewportH) * 0.45;
-        const scatterDist = 75 + Math.random() * maxRadius;
+          Math.atan2(ty - cy, tx - cx) + (Math.random() - 0.5) * 1.45;
+        const maxRadius = Math.hypot(viewportW, viewportH) * 0.44;
+        const scatterDist = 70 + Math.random() * maxRadius;
         const sx = cx + Math.cos(scatterAngle) * scatterDist;
         const sy = cy + Math.sin(scatterAngle) * scatterDist * 0.84;
 
-        const depthScale = 0.52 + Math.random() * 1.22;
+        const depthScale = 0.55 + Math.random() * 1.18;
         const poly = buildOpticalPolygon(step * 0.82);
 
-        // Calm, graceful radial burst velocity for Phase 4
-        const burstAngle =
-          Math.atan2(ty - cy, tx - cx) + (Math.random() - 0.5) * 0.72;
-        const burstSpeed = 160 + Math.random() * 390;
-        const vx = Math.cos(burstAngle) * burstSpeed;
-        const vy = Math.sin(burstAngle) * burstSpeed - (45 + Math.random() * 95);
+        // Slow-motion break-off kinematics (~60% slower than energetic shatter)
+        const breakAngle =
+          Math.atan2(ty - cy, tx - cx) + (Math.random() - 0.5) * 0.75;
+        const breakSpeed = 48 + Math.random() * 105; // Very low outward velocity
+        const vx = Math.cos(breakAngle) * breakSpeed;
+        const vy = Math.sin(breakAngle) * breakSpeed - (10 + Math.random() * 28);
 
-        const sRot = (Math.random() - 0.5) * Math.PI * 2.2;
+        const sRot = (Math.random() - 0.5) * Math.PI * 1.8;
         const sTilt = Math.random() * Math.PI * 2;
 
         shards.push({
@@ -655,41 +652,41 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
           tilt: sTilt,
           sx,
           sy,
-          driftX: (Math.random() - 0.5) * 20 * depthScale,
-          driftY: (Math.random() - 0.5) * 18 * depthScale,
+          // Lazy weightless ambient drift (~60% slower)
+          driftX: (Math.random() - 0.5) * 8.5 * depthScale,
+          driftY: (Math.random() - 0.5) * 7.5 * depthScale,
           sRot,
-          driftRot: (Math.random() - 0.5) * 0.55,
+          driftRot: (Math.random() - 0.5) * 0.22,
           sScale: depthScale,
           sTilt,
-          tiltSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.6),
+          tiltSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.32 + Math.random() * 0.46),
           mergeStartX: sx,
           mergeStartY: sy,
           mergeStartRot: sRot,
           mergeStartTilt: sTilt,
-          mergeDelay: Math.random() * 120,
+          mergeDelay: Math.random() * 450, // Soft 0ms to 450ms stagger
           vx,
           vy,
-          spin: (Math.random() - 0.5) * 8.5,
+          spin: (Math.random() - 0.5) * 2.4,
           burstTiltSpeed:
-            (Math.random() < 0.5 ? -1 : 1) * (4.2 + Math.random() * 7.2),
-          gravity: 240 + Math.random() * 180,
-          drag: 0.988,
-          fadeRate: 0.88 + Math.random() * 0.45,
+            (Math.random() < 0.5 ? -1 : 1) * (1.25 + Math.random() * 1.85),
+          gravity: 52 + Math.random() * 58, // Feather-light downward drift
+          drag: 0.992,
+          fadeRate: 0.85 + Math.random() * 0.4,
           glintAngle: Math.random() * Math.PI,
           vertices: poly.vertices,
           radius: poly.radius,
           litEdgeIndices: poly.litEdgeIndices,
           shadowEdgeIndices: poly.shadowEdgeIndices,
           creaseIndex: poly.creaseIndex,
-          uPos,
           rgb,
           tintAlpha,
         });
       }
     }
 
-    // 56 tiny diamond micro-splinters retaining exact position-mapped sky-blue & emerald crystal tints
-    const splinterCount = 56;
+    // 48 subtle dual-tone crystal flecks drifting gently on slow-motion break-off
+    const splinterCount = 48;
     for (let i = 0; i < splinterCount; i++) {
       const anchor =
         letterAnchors.length > 0
@@ -701,7 +698,7 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
             };
       const angle =
         Math.atan2(anchor.y - cy, anchor.x - cx) + (Math.random() - 0.5) * 1.1;
-      const speed = 280 + Math.random() * 520;
+      const speed = 78 + Math.random() * 135;
       const tx = anchor.x + (Math.random() - 0.5) * 8;
       const ty = anchor.y + (Math.random() - 0.5) * 8;
 
@@ -711,22 +708,22 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
         x: tx,
         y: ty,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - (50 + Math.random() * 110),
+        vy: Math.sin(angle) * speed - (12 + Math.random() * 34),
         rot: Math.random() * Math.PI * 2,
-        spin: (Math.random() - 0.5) * 14,
-        gravity: 220 + Math.random() * 190,
-        drag: 0.986,
-        size: 2 + Math.random() * 2.2,
-        aspect: 0.42 + Math.random() * 0.34,
+        spin: (Math.random() - 0.5) * 4.5,
+        gravity: 48 + Math.random() * 56,
+        drag: 0.991,
+        size: 1.9 + Math.random() * 2.0,
+        aspect: 0.44 + Math.random() * 0.34,
         twinklePhase: Math.random() * Math.PI * 2,
-        twinkleSpeed: 8 + Math.random() * 11,
-        fadeRate: 0.85 + Math.random() * 0.52,
+        twinkleSpeed: 3.2 + Math.random() * 4.2,
+        fadeRate: 0.84 + Math.random() * 0.45,
         rgb: lerpDualToneRgb(anchor.u),
       });
     }
   }
 
-  // Generate jagged branching spiderweb fracture lines from 3 impact points across "Quoto"
+  // Branching hairline fractures creeping steadily across "Quoto" over 700ms
   const impactPoints: Point2D[] = [
     { x: bounds.left + bounds.width * 0.22, y: boxHeight * 0.48 },
     { x: bounds.left + bounds.width * 0.51, y: boxHeight * 0.46 },
@@ -748,7 +745,7 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
       const segLen = fontSize * (0.13 + Math.random() * 0.11);
 
       for (let s = 0; s < segs; s++) {
-        angle += (Math.random() - 0.5) * 0.88;
+        angle += (Math.random() - 0.5) * 0.85;
         px += Math.cos(angle) * segLen;
         py += Math.sin(angle) * segLen;
         pts.push({ x: px, y: py });
@@ -758,10 +755,10 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
           let fx = px;
           let fy = py;
           let fAngle =
-            angle + (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.65);
+            angle + (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.62);
           const forkSegs = 2 + Math.floor(Math.random() * 2);
           for (let fs = 0; fs < forkSegs; fs++) {
-            fAngle += (Math.random() - 0.5) * 0.65;
+            fAngle += (Math.random() - 0.5) * 0.62;
             const fLen = segLen * (0.55 + Math.random() * 0.35);
             fx += Math.cos(fAngle) * fLen;
             fy += Math.sin(fAngle) * fLen;
@@ -770,7 +767,7 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
           fractures.push({
             points: forkPts,
             startDelay: Math.min(0.68, baseDelay + 0.18 + s * 0.11),
-            width: 0.65 + Math.random() * 0.35,
+            width: 0.62 + Math.random() * 0.32,
             isSecondary: true,
           });
         }
@@ -778,8 +775,8 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
 
       fractures.push({
         points: pts,
-        startDelay: Math.min(0.55, baseDelay + Math.random() * 0.14),
-        width: 0.95 + Math.random() * 0.6,
+        startDelay: Math.min(0.54, baseDelay + Math.random() * 0.14),
+        width: 0.9 + Math.random() * 0.55,
         isSecondary: false,
       });
     }
@@ -802,11 +799,6 @@ function generateDualToneScene(viewportW: number, viewportH: number, dpr: number
   };
 }
 
-/**
- * Renders a position-mapped dual-tone optical glass shard with realistic refraction
- * gradient, bright white top bevel, matching #38BDF8/#34D399 edge catch, dark shadow
- * bevel, and 3D tumbling specular glints.
- */
 function drawDualToneShard(
   ctx: CanvasRenderingContext2D,
   shard: OpticalShard,
@@ -821,11 +813,10 @@ function drawDualToneShard(
 
   const verts = shard.vertices;
   const n = verts.length;
-  const tiltScaleY = Math.max(0.18, Math.abs(Math.cos(tilt)));
+  const tiltScaleY = Math.max(0.2, Math.abs(Math.cos(tilt)));
 
-  // Restrained specular glint when tumbling face catches light angle
   const align = Math.abs(Math.cos(tilt - shard.glintAngle));
-  const glint = align > 0.9 ? Math.pow((align - 0.9) / 0.1, 1.65) : 0;
+  const glint = align > 0.91 ? Math.pow((align - 0.91) / 0.09, 1.7) : 0;
 
   ctx.save();
   ctx.translate(x, y);
@@ -833,7 +824,6 @@ function drawDualToneShard(
   ctx.scale(scale, scale * tiltScaleY);
   ctx.globalAlpha = alpha;
 
-  // 1. Shard polygon
   ctx.beginPath();
   ctx.moveTo(verts[0].x, verts[0].y);
   for (let i = 1; i < n; i++) {
@@ -841,7 +831,6 @@ function drawDualToneShard(
   }
   ctx.closePath();
 
-  // 2. Internal linear refraction gradient (cool white highlight -> clear body -> dual-tone tint)
   const r = shard.radius;
   const grad = ctx.createLinearGradient(-r, -r, r, r);
   grad.addColorStop(0.0, 'rgba(248, 250, 252, 0.28)');
@@ -851,7 +840,7 @@ function drawDualToneShard(
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // 3. Subtle cut-crystal inner facet
+  // Subtle cut-crystal inner facet
   ctx.beginPath();
   ctx.moveTo(verts[0].x, verts[0].y);
   ctx.lineTo(verts[1].x, verts[1].y);
@@ -860,7 +849,7 @@ function drawDualToneShard(
   ctx.fillStyle = 'rgba(248, 250, 252, 0.065)';
   ctx.fill();
 
-  // 4. Specular reflection flash on glint alignment
+  // Soft specular reflection glint
   if (glint > 0.02) {
     ctx.beginPath();
     ctx.moveTo(verts[0].x, verts[0].y);
@@ -868,11 +857,11 @@ function drawDualToneShard(
       ctx.lineTo(verts[i].x, verts[i].y);
     }
     ctx.closePath();
-    ctx.fillStyle = `rgba(248, 250, 252, ${(0.45 * glint).toFixed(3)})`;
+    ctx.fillStyle = `rgba(248, 250, 252, ${(0.38 * glint).toFixed(3)})`;
     ctx.fill();
   }
 
-  // 5. Opposite dark shadow bevel (rgba(11, 17, 23, 0.65)) + matching dual-tone edge refraction
+  // Opposite dark shadow bevel + matching sky-blue / emerald edge refraction
   ctx.lineCap = 'round';
   ctx.beginPath();
   for (let i = 0; i < shard.shadowEdgeIndices.length; i++) {
@@ -890,7 +879,7 @@ function drawDualToneShard(
   ctx.strokeStyle = rgbaStr(shard.rgb, 0.48);
   ctx.stroke();
 
-  // 6. Crisp bright white top-left specular bevel stroke (rgba(248, 250, 252, 0.8))
+  // Crisp bright white top-left specular bevel stroke
   ctx.beginPath();
   for (let i = 0; i < shard.litEdgeIndices.length; i++) {
     const idx = shard.litEdgeIndices[i];
@@ -902,11 +891,10 @@ function drawDualToneShard(
   ctx.lineWidth = 1.2;
   ctx.strokeStyle =
     glint > 0.2
-      ? `rgba(248, 250, 252, ${Math.min(0.96, 0.8 + glint * 0.16).toFixed(3)})`
+      ? `rgba(248, 250, 252, ${Math.min(0.95, 0.8 + glint * 0.15).toFixed(3)})`
       : 'rgba(248, 250, 252, 0.80)';
   ctx.stroke();
 
-  // Internal crystal ridge line
   ctx.beginPath();
   ctx.moveTo(verts[0].x, verts[0].y);
   ctx.lineTo(verts[shard.creaseIndex].x, verts[shard.creaseIndex].y);
@@ -917,10 +905,6 @@ function drawDualToneShard(
   ctx.restore();
 }
 
-/**
- * Draws a tiny diamond micro glass splinter carrying its position-mapped
- * sky-blue / emerald crystal tint and ice-white specular core.
- */
 function drawMicroSplinter(
   ctx: CanvasRenderingContext2D,
   splinter: MicroSplinter,
@@ -934,7 +918,7 @@ function drawMicroSplinter(
   ctx.save();
   ctx.translate(splinter.x, splinter.y);
   ctx.rotate(splinter.rot);
-  ctx.globalAlpha = clamp01(alpha * (0.58 + twinkle * 0.42));
+  ctx.globalAlpha = clamp01(alpha * (0.55 + twinkle * 0.45));
 
   ctx.beginPath();
   ctx.moveTo(0, -s);
@@ -943,24 +927,19 @@ function drawMicroSplinter(
   ctx.lineTo(-w, 0);
   ctx.closePath();
 
-  // Blend ice-white highlight with dual-tone crystal tint
   ctx.fillStyle =
-    twinkle > 0.72
-      ? 'rgba(248, 250, 252, 0.94)'
-      : rgbaStr(splinter.rgb, 0.88);
+    twinkle > 0.74
+      ? 'rgba(248, 250, 252, 0.92)'
+      : rgbaStr(splinter.rgb, 0.86);
   ctx.fill();
 
   ctx.lineWidth = 0.45;
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.72)';
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.68)';
   ctx.stroke();
   ctx.restore();
 }
 
-/**
- * Renders a restrained, calm horizontal studio glint where the slow specular
- * light beam passes through the center of the crystal wordmark.
- */
-function drawCalmStudioGlint(
+function drawSoftStudioSheen(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -973,19 +952,17 @@ function drawCalmStudioGlint(
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
-  // Soft tinted crystal bloom (peak restrained <= 0.35)
-  const bloomR = fontSize * 0.62;
+  const bloomR = fontSize * 0.6;
   const bloomGrad = ctx.createRadialGradient(x, y, 0.5, x, y, bloomR);
-  bloomGrad.addColorStop(0, `rgba(248, 250, 252, ${(intensity * 0.36).toFixed(3)})`);
-  bloomGrad.addColorStop(0.32, rgbaStr(rgb, intensity * 0.20));
+  bloomGrad.addColorStop(0, `rgba(248, 250, 252, ${(intensity * 0.26).toFixed(3)})`);
+  bloomGrad.addColorStop(0.35, rgbaStr(rgb, intensity * 0.16));
   bloomGrad.addColorStop(1, rgbaStr(rgb, 0));
   ctx.fillStyle = bloomGrad;
   ctx.beginPath();
   ctx.arc(x, y, bloomR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Subtle horizontal specular sheen line
-  const streakHalfW = fontSize * (0.85 + intensity * 0.35);
+  const streakHalfW = fontSize * (0.78 + intensity * 0.28);
   const streakGrad = ctx.createLinearGradient(
     x - streakHalfW,
     y,
@@ -993,39 +970,54 @@ function drawCalmStudioGlint(
     y
   );
   streakGrad.addColorStop(0, rgbaStr(rgb, 0));
-  streakGrad.addColorStop(0.35, rgbaStr(rgb, intensity * 0.22));
-  streakGrad.addColorStop(0.5, `rgba(248, 250, 252, ${(intensity * 0.44).toFixed(3)})`);
-  streakGrad.addColorStop(0.65, rgbaStr(rgb, intensity * 0.22));
+  streakGrad.addColorStop(0.36, rgbaStr(rgb, intensity * 0.18));
+  streakGrad.addColorStop(0.5, `rgba(248, 250, 252, ${(intensity * 0.34).toFixed(3)})`);
+  streakGrad.addColorStop(0.64, rgbaStr(rgb, intensity * 0.18));
   streakGrad.addColorStop(1, rgbaStr(rgb, 0));
 
   ctx.fillStyle = streakGrad;
   ctx.beginPath();
   ctx.moveTo(x - streakHalfW, y);
-  ctx.lineTo(x, y - 1.5);
+  ctx.lineTo(x, y - 1.3);
   ctx.lineTo(x + streakHalfW, y);
-  ctx.lineTo(x, y + 1.5);
+  ctx.lineTo(x, y + 1.3);
   ctx.closePath();
   ctx.fill();
 
   ctx.restore();
 }
 
-export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
+export const IntroSplash: React.FC<IntroSplashProps> = ({
+  onComplete,
+  onRevealStart,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const completedRef = useRef(false);
+  const revealTriggeredRef = useRef(false);
   const passThroughRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
+  const onRevealStartRef = useRef(onRevealStart);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [reducedPhase, setReducedPhase] = useState<'in' | 'out'>('in');
+  const [isDissolving, setIsDissolving] = useState(false);
   const [passThrough, setPassThrough] = useState(false);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
-  }, [onComplete]);
+    onRevealStartRef.current = onRevealStart;
+  }, [onComplete, onRevealStart]);
+
+  const triggerReveal = () => {
+    if (revealTriggeredRef.current) return;
+    revealTriggeredRef.current = true;
+    setIsDissolving(true);
+    onRevealStartRef.current?.();
+  };
 
   const finishIntro = () => {
     if (completedRef.current) return;
     completedRef.current = true;
+    triggerReveal();
     onCompleteRef.current();
   };
 
@@ -1036,8 +1028,11 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
 
     if (prefersReduced) {
       setReducedMotion(true);
-      const fadeTimer = window.setTimeout(() => setReducedPhase('out'), 190);
-      const doneTimer = window.setTimeout(() => finishIntro(), 350);
+      const fadeTimer = window.setTimeout(() => {
+        triggerReveal();
+        setReducedPhase('out');
+      }, 220);
+      const doneTimer = window.setTimeout(() => finishIntro(), 420);
       return () => {
         window.clearTimeout(fadeTimer);
         window.clearTimeout(doneTimer);
@@ -1076,15 +1071,13 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
         return;
       }
 
-      const scene = generateDualToneScene(viewportW, viewportH, dpr);
+      const scene = generateSlowMotionScene(viewportW, viewportH, dpr);
 
-      // Scratch canvas for masked Phase 3 light glide & Phase 4 spiderweb fractures
       const fxCanvas = document.createElement('canvas');
       fxCanvas.width = Math.round(scene.boxWidth * dpr);
       fxCanvas.height = Math.round(scene.boxHeight * dpr);
       const fxCtx = fxCanvas.getContext('2d');
 
-      // Secondary scratch canvas for the clarity-boosted colored glass pass under the beam
       const boostCanvas = document.createElement('canvas');
       boostCanvas.width = Math.round(scene.boxWidth * dpr);
       boostCanvas.height = Math.round(scene.boxHeight * dpr);
@@ -1093,7 +1086,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
       const startTime = performance.now();
       let lastTime = startTime;
       let capturedMergeStart = false;
-      let initializedShatter = false;
+      let initializedBreakOff = false;
 
       const renderFrame = (now: number) => {
         if (cancelled || completedRef.current) return;
@@ -1107,7 +1100,11 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
           return;
         }
 
-        if (!passThroughRef.current && elapsed >= 5050) {
+        if (!revealTriggeredRef.current && elapsed >= VOID_FADE_START_MS) {
+          triggerReveal();
+        }
+
+        if (!passThroughRef.current && elapsed >= PASS_THROUGH_MS) {
           passThroughRef.current = true;
           setPassThrough(true);
         }
@@ -1118,13 +1115,13 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
         const cx = viewportW / 2;
         const cy = viewportH / 2;
 
-        // Obsidian Void Background (#06090D) with subtle dual-tone atmospheric depth
+        // Solid #06090D obsidian void on frame 1 -> smooth 1.2s dissolve (7800ms -> 9000ms)
         let voidAlpha = 1;
         if (elapsed > VOID_FADE_START_MS) {
-          const dissolveP = clamp01(
+          const dissolveT = clamp01(
             (elapsed - VOID_FADE_START_MS) / (TOTAL_DURATION_MS - VOID_FADE_START_MS)
           );
-          voidAlpha = 1 - easeInOutCubic(dissolveP);
+          voidAlpha = 1 - easeInOutSine(dissolveT);
         }
 
         if (voidAlpha > 0.004) {
@@ -1133,7 +1130,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
           ctx.fillStyle = '#06090D';
           ctx.fillRect(0, 0, viewportW, viewportH);
 
-          // Barely-there calm dual-tone vignette
+          // Barely-there calm obsidian radial vignette
           const vignette = ctx.createRadialGradient(
             cx,
             cy,
@@ -1142,48 +1139,18 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             cy,
             Math.max(viewportW, viewportH) * 0.68
           );
-          vignette.addColorStop(0, 'rgba(54, 202, 202, 0.036)');
+          vignette.addColorStop(0, 'rgba(54, 202, 202, 0.032)');
           vignette.addColorStop(0.45, 'rgba(15, 23, 42, 0.014)');
-          vignette.addColorStop(1, 'rgba(2, 4, 7, 0.46)');
+          vignette.addColorStop(1, 'rgba(2, 4, 7, 0.44)');
           ctx.fillStyle = vignette;
           ctx.fillRect(0, 0, viewportW, viewportH);
           ctx.restore();
         }
 
-        // Restrained dual-tone refractive shockwave ring right behind wordmark at merge lock
-        if (elapsed >= SHOCKWAVE_MS && elapsed <= SHOCKWAVE_MS + 520) {
-          const ringP = clamp01((elapsed - SHOCKWAVE_MS) / 520);
-          const easedRing = easeOutQuart(ringP);
-          const ringAlpha = (1 - easeOutCubic(ringP)) * 0.56;
-
-          if (ringAlpha > 0.01) {
-            const rx = scene.bounds.width * (0.46 + easedRing * 0.54);
-            const ry = scene.fontSize * (0.52 + easedRing * 0.92);
-
-            ctx.save();
-            const ringGrad = ctx.createLinearGradient(cx - rx, cy, cx + rx, cy);
-            ringGrad.addColorStop(0, `rgba(56, 189, 248, ${(ringAlpha * 0.85).toFixed(3)})`);
-            ringGrad.addColorStop(0.5, `rgba(248, 250, 252, ${(ringAlpha * 0.72).toFixed(3)})`);
-            ringGrad.addColorStop(1, `rgba(52, 211, 153, ${(ringAlpha * 0.85).toFixed(3)})`);
-
-            ctx.beginPath();
-            ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-            ctx.lineWidth = 1.4;
-            ctx.strokeStyle = ringGrad;
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.ellipse(cx, cy, rx * 0.985, ry * 0.975, 0, 0, Math.PI * 2);
-            ctx.lineWidth = 0.9;
-            ctx.strokeStyle = `rgba(248, 250, 252, ${(ringAlpha * 0.58).toFixed(3)})`;
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
-
-        // PHASE 1 (0ms - 1200ms): Void & Suspended Position-Mapped Dual-Tone Glass Shards
+        // PHASE 1 (0ms - 1800ms | 1.8s): Slow Void & Weightless Shards
         if (elapsed < PHASE1_END_MS) {
-          const introFade = easeOutCubic(elapsed / 320);
+          const fadeInT = clamp01(elapsed / PHASE1_FADEIN_MS);
+          const shardFadeIn = easeInOutSine(fadeInT);
 
           for (let i = 0; i < scene.shards.length; i++) {
             const s = scene.shards[i];
@@ -1191,10 +1158,10 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             s.y += s.driftY * deltaSec;
             s.rot += s.driftRot * deltaSec;
             s.tilt += s.tiltSpeed * deltaSec;
-            drawDualToneShard(ctx, s, s.x, s.y, s.rot, s.sScale, s.tilt, introFade);
+            drawDualToneShard(ctx, s, s.x, s.y, s.rot, s.sScale, s.tilt, shardFadeIn);
           }
         }
-        // PHASE 2 (1200ms - 2300ms): Weighted Magnetic Merge into Dual-Tone Glass "Quoto"
+        // PHASE 2 (1800ms - 4300ms | 2.5s): Slow-Motion Glass Assembly
         else if (elapsed < PHASE2_END_MS) {
           if (!capturedMergeStart) {
             capturedMergeStart = true;
@@ -1207,16 +1174,23 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             }
           }
 
-          const crossFade = clamp01(
+          // 400ms soft cross-fade (3900ms -> 4300ms) into solid beveled glass wordmark
+          const crossFadeT = clamp01(
             (elapsed - CROSSFADE_START_MS) / (PHASE2_END_MS - CROSSFADE_START_MS)
           );
-          const shardOpacity = 1 - easeInOutCubic(crossFade) * 0.92;
+          const crossFade = easeInOutSine(crossFadeT);
+          const shardOpacity = 1 - crossFade * 0.94;
 
           for (let i = 0; i < scene.shards.length; i++) {
             const s = scene.shards[i];
-            const span = Math.max(220, PHASE2_END_MS - PHASE1_END_MS - s.mergeDelay);
-            const localT = clamp01((elapsed - PHASE1_END_MS - s.mergeDelay) / span);
-            const eased = easeMagneticSnap(localT);
+            const span = Math.max(
+              600,
+              PHASE2_END_MS - PHASE1_END_MS - s.mergeDelay
+            );
+            const localT = clamp01(
+              (elapsed - PHASE1_END_MS - s.mergeDelay) / span
+            );
+            const eased = easeGentleAssembly(localT);
 
             s.x = lerp(s.mergeStartX, s.tx, eased);
             s.y = lerp(s.mergeStartY, s.ty, eased);
@@ -1229,7 +1203,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
 
           if (crossFade > 0) {
             ctx.save();
-            ctx.globalAlpha = easeInOutCubic(crossFade);
+            ctx.globalAlpha = crossFade;
             ctx.drawImage(
               scene.wordmarkCanvas,
               scene.boxOriginX,
@@ -1240,9 +1214,8 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             ctx.restore();
           }
         }
-        // PHASE 3 (2300ms - 3950ms): Toned-Down 1.35s Soft Specular Light Glide & Hold
+        // PHASE 3 (4300ms - 6800ms | 2.5s): Slow 2.0s Silky Light Glide & 350ms Calm Hold
         else if (elapsed < PHASE3_END_MS) {
-          // Base solid sculpted dual-tone glass wordmark
           ctx.drawImage(
             scene.wordmarkCanvas,
             scene.boxOriginX,
@@ -1257,21 +1230,21 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             fxCtx &&
             boostCtx
           ) {
-            const sweepP = clamp01(
+            const sweepT = clamp01(
               (elapsed - SWEEP_START_MS) / (SWEEP_END_MS - SWEEP_START_MS)
             );
-            const easedSweep = easeInOutCubic(sweepP);
-            const sweepStartX = scene.bounds.left - scene.fontSize * 0.9;
+            const easedSweep = easeInOutSine(sweepT);
+            const sweepStartX = scene.bounds.left - scene.fontSize * 0.95;
             const sweepEndX =
-              scene.bounds.left + scene.bounds.width + scene.fontSize * 0.9;
+              scene.bounds.left + scene.bounds.width + scene.fontSize * 0.95;
             const beamX = lerp(sweepStartX, sweepEndX, easedSweep);
-            const beamHalfW = scene.fontSize * 0.56;
+            const beamHalfW = scene.fontSize * 0.68; // Gentle feathered edge
             const beamU = clamp01(
               (beamX - scene.bounds.left) / Math.max(1, scene.bounds.width)
             );
             const localRgb = lerpDualToneRgb(beamU);
 
-            // Step 3A: Gently boost sky-blue & emerald clarity/saturation right where beam passes
+            // Subtle colored-crystal clarity illumination right beneath the gliding beam
             boostCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
             boostCtx.globalCompositeOperation = 'source-over';
             boostCtx.clearRect(0, 0, scene.boxWidth, scene.boxHeight);
@@ -1286,7 +1259,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
               0
             );
             maskGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-            maskGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.72)');
+            maskGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.65)');
             maskGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
             boostCtx.fillStyle = maskGrad;
             boostCtx.fillRect(
@@ -1307,7 +1280,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             );
 
             ctx.save();
-            ctx.globalAlpha = 0.85;
+            ctx.globalAlpha = 0.78;
             ctx.drawImage(
               boostCanvas,
               scene.boxOriginX,
@@ -1317,7 +1290,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             );
             ctx.restore();
 
-            // Step 3B: Soft white studio specular beam (peak opacity restrained ~0.45)
+            // Soft diagonal cool-white specular beam (max opacity restrained ~0.40)
             fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
             fxCtx.globalCompositeOperation = 'source-over';
             fxCtx.clearRect(0, 0, scene.boxWidth, scene.boxHeight);
@@ -1334,9 +1307,9 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
               0
             );
             beamGrad.addColorStop(0, rgbaStr(localRgb, 0));
-            beamGrad.addColorStop(0.28, rgbaStr(localRgb, 0.22));
-            beamGrad.addColorStop(0.5, 'rgba(248, 250, 252, 0.45)');
-            beamGrad.addColorStop(0.72, rgbaStr(localRgb, 0.22));
+            beamGrad.addColorStop(0.28, rgbaStr(localRgb, 0.18));
+            beamGrad.addColorStop(0.5, 'rgba(248, 250, 252, 0.40)');
+            beamGrad.addColorStop(0.72, rgbaStr(localRgb, 0.18));
             beamGrad.addColorStop(1, rgbaStr(localRgb, 0));
             fxCtx.fillStyle = beamGrad;
             fxCtx.fillRect(
@@ -1358,27 +1331,30 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             );
             ctx.restore();
 
-            // Restrained calm studio glint as the light glides across the wordmark
-            const centerBell = Math.sin(sweepP * Math.PI);
-            const glintIntensity = Math.pow(centerBell, 2.2);
-            if (glintIntensity > 0.02) {
-              drawCalmStudioGlint(
+            const centerBell = Math.sin(sweepT * Math.PI);
+            const sheenIntensity = Math.pow(centerBell, 2.2);
+            if (sheenIntensity > 0.02) {
+              drawSoftStudioSheen(
                 ctx,
                 scene.boxOriginX + beamX,
                 cy - scene.fontSize * 0.08,
-                glintIntensity,
+                sheenIntensity,
                 scene.fontSize,
                 localRgb
               );
             }
           }
         }
-        // PHASE 4A (3950ms - 4350ms): 400ms Ice-White Branching Fractures with Blue/Emerald Edge Catch
+        // PHASE 4A (6800ms - 7500ms | 0.7s): Slow Spreading Hairline Fractures
         else if (elapsed < SHATTER_START_MS) {
-          const tensionP = clamp01(
+          const fractureT = clamp01(
             (elapsed - PHASE3_END_MS) / CRACK_DURATION_MS
           );
-          const tremorAmp = 0.25 + easeOutCubic(tensionP) * 1.15;
+          const easedFracture = easeInOutSine(fractureT);
+
+          // Very subtle micro-tremor only in the final ~200ms before gentle break-off
+          const lateTension = clamp01((fractureT - 0.72) / 0.28);
+          const tremorAmp = lateTension * 0.65;
           const jitterX = (Math.random() - 0.5) * 2 * tremorAmp;
           const jitterY = (Math.random() - 0.5) * 2 * tremorAmp;
 
@@ -1406,14 +1382,15 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
               scene.bounds.left + scene.bounds.width,
               0
             );
-            edgeCatchGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.50)');
-            edgeCatchGrad.addColorStop(0.5, 'rgba(54, 202, 202, 0.45)');
-            edgeCatchGrad.addColorStop(1.0, 'rgba(52, 211, 153, 0.50)');
+            edgeCatchGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.46)');
+            edgeCatchGrad.addColorStop(0.5, 'rgba(54, 202, 202, 0.42)');
+            edgeCatchGrad.addColorStop(1.0, 'rgba(52, 211, 153, 0.46)');
 
             for (let i = 0; i < scene.fractures.length; i++) {
               const frac = scene.fractures[i];
               const segP = clamp01(
-                (tensionP - frac.startDelay) / Math.max(0.15, 1 - frac.startDelay)
+                (easedFracture - frac.startDelay) /
+                  Math.max(0.15, 1 - frac.startDelay)
               );
               if (segP <= 0) continue;
 
@@ -1436,32 +1413,29 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
                 );
               }
 
-              // Subtle matching blue/emerald fracture edge catch
-              fxCtx.lineWidth = frac.width * 2.3;
+              fxCtx.lineWidth = frac.width * 2.2;
               fxCtx.strokeStyle = edgeCatchGrad;
               fxCtx.stroke();
 
-              // Crisp ice-white fracture core (rgba(248, 250, 252, 0.9))
               fxCtx.lineWidth = frac.width;
               fxCtx.strokeStyle = frac.isSecondary
-                ? 'rgba(248, 250, 252, 0.78)'
+                ? 'rgba(248, 250, 252, 0.76)'
                 : 'rgba(248, 250, 252, 0.90)';
               fxCtx.stroke();
             }
 
-            // Subtle ice-white stress points at fracture origins
             for (let i = 0; i < scene.impactPoints.length; i++) {
               const pt = scene.impactPoints[i];
-              const ptP = clamp01((tensionP - i * 0.14) / 0.35);
+              const ptP = clamp01((easedFracture - i * 0.14) / 0.35);
               if (ptP <= 0) continue;
               const uPt = clamp01(
                 (pt.x - scene.bounds.left) / Math.max(1, scene.bounds.width)
               );
               const ptRgb = lerpDualToneRgb(uPt);
-              const r = 3.5 + ptP * 7;
+              const r = 3 + ptP * 6;
               const g = fxCtx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, r);
-              g.addColorStop(0, 'rgba(248, 250, 252, 0.85)');
-              g.addColorStop(0.55, rgbaStr(ptRgb, 0.38));
+              g.addColorStop(0, 'rgba(248, 250, 252, 0.80)');
+              g.addColorStop(0.55, rgbaStr(ptRgb, 0.34));
               g.addColorStop(1, rgbaStr(ptRgb, 0));
               fxCtx.fillStyle = g;
               fxCtx.beginPath();
@@ -1478,10 +1452,10 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             );
           }
         }
-        // PHASE 4B (4350ms - 5500ms): Dual-Tone Shatter & Graceful Reveal (deltaTime-stepped)
+        // PHASE 4B (7500ms - 9000ms | 1.5s): Weightless Slow-Motion Break-Off & App Reveal
         else {
-          if (!initializedShatter) {
-            initializedShatter = true;
+          if (!initializedBreakOff) {
+            initializedBreakOff = true;
             for (let i = 0; i < scene.shards.length; i++) {
               const s = scene.shards[i];
               s.x = s.tx;
@@ -1496,37 +1470,37 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             }
           }
 
-          const shatterMs = elapsed - SHATTER_START_MS;
-          const shatterP = clamp01(
-            shatterMs / (TOTAL_DURATION_MS - SHATTER_START_MS)
+          const breakMs = elapsed - SHATTER_START_MS;
+          const breakT = clamp01(
+            breakMs / (TOTAL_DURATION_MS - SHATTER_START_MS)
           );
           const dragPow = deltaSec * 60;
 
-          // Subtle brief optical release gleam at fracture break
-          if (shatterMs < 130) {
-            const flashAlpha = (1 - shatterMs / 130) * 0.20;
-            const flashGrad = ctx.createRadialGradient(
+          // Whisper-soft release glow at 7500ms
+          if (breakMs < 220) {
+            const glowAlpha = (1 - easeOutCubic(breakMs / 220)) * 0.14;
+            const glowGrad = ctx.createRadialGradient(
               cx,
               cy,
               4,
               cx,
               cy,
-              scene.bounds.width * 0.58
+              scene.bounds.width * 0.56
             );
-            flashGrad.addColorStop(0, `rgba(248, 250, 252, ${flashAlpha.toFixed(3)})`);
-            flashGrad.addColorStop(
-              0.48,
-              `rgba(54, 202, 202, ${(flashAlpha * 0.55).toFixed(3)})`
+            glowGrad.addColorStop(0, `rgba(248, 250, 252, ${glowAlpha.toFixed(3)})`);
+            glowGrad.addColorStop(
+              0.5,
+              `rgba(54, 202, 202, ${(glowAlpha * 0.5).toFixed(3)})`
             );
-            flashGrad.addColorStop(1, 'rgba(54, 202, 202, 0)');
+            glowGrad.addColorStop(1, 'rgba(54, 202, 202, 0)');
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            ctx.fillStyle = flashGrad;
+            ctx.fillStyle = glowGrad;
             ctx.fillRect(0, 0, viewportW, viewportH);
             ctx.restore();
           }
 
-          // Primary dual-tone beveled shards tumbling outward
+          // Weightless dual-tone shards drifting apart in slow motion
           for (let i = 0; i < scene.shards.length; i++) {
             const s = scene.shards[i];
             const damp = Math.pow(s.drag, dragPow);
@@ -1537,14 +1511,14 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             s.rot += s.spin * deltaSec;
             s.tilt += s.burstTiltSpeed * deltaSec;
 
-            const scale = Math.max(0.45, 1 - shatterP * 0.24);
-            const alpha = clamp01(1 - Math.pow(shatterP * s.fadeRate, 1.4));
+            const scale = Math.max(0.55, 1 - breakT * 0.2);
+            const alpha = clamp01(1 - Math.pow(breakT * s.fadeRate, 1.35));
 
             drawDualToneShard(ctx, s, s.x, s.y, s.rot, scale, s.tilt, alpha);
           }
 
-          // Diamond micro-splinters retaining their dual-tone sky-blue & emerald tints
-          const elapsedSec = shatterMs / 1000;
+          // Subtle dual-tone diamond crystal flecks drifting gently out
+          const breakSec = breakMs / 1000;
           for (let i = 0; i < scene.microSplinters.length; i++) {
             const m = scene.microSplinters[i];
             const damp = Math.pow(m.drag, dragPow);
@@ -1555,8 +1529,8 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
             m.rot += m.spin * deltaSec;
 
             const twinkle =
-              0.5 + 0.5 * Math.sin(m.twinklePhase + m.twinkleSpeed * elapsedSec);
-            const alpha = clamp01(1 - Math.pow(shatterP * m.fadeRate, 1.3));
+              0.5 + 0.5 * Math.sin(m.twinklePhase + m.twinkleSpeed * breakSec);
+            const alpha = clamp01(1 - Math.pow(breakT * m.fadeRate, 1.25));
 
             drawMicroSplinter(ctx, m, alpha, twinkle);
           }
@@ -1582,7 +1556,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
     return (
       <div
         role="presentation"
-        className={`fixed inset-0 z-50 flex items-center justify-center bg-[#06090D] transition-opacity duration-150 ${
+        className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#06090D] transition-opacity duration-200 ${
           reducedPhase === 'out' ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
       >
@@ -1599,9 +1573,9 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({ onComplete }) => {
   return (
     <div
       role="presentation"
-      className={`fixed inset-0 z-50 select-none overflow-hidden ${
-        passThrough ? 'pointer-events-none' : 'pointer-events-auto'
-      }`}
+      className={`fixed inset-0 z-[9999] select-none overflow-hidden ${
+        isDissolving ? 'bg-transparent' : 'bg-[#06090D]'
+      } ${passThrough ? 'pointer-events-none' : 'pointer-events-auto'}`}
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
 
