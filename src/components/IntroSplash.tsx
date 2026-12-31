@@ -6,9 +6,9 @@ interface IntroSplashProps {
   onRevealStart?: () => void;
 }
 
-const REVEAL_START_MS = 3050;
-const PASS_THROUGH_MS = 3550;
-const TOTAL_DURATION_MS = 3800;
+const REVEAL_START_MS = 3900;
+const PASS_THROUGH_MS = 4550;
+const TOTAL_DURATION_MS = 4800;
 
 export const IntroSplash: React.FC<IntroSplashProps> = ({
   onComplete,
@@ -120,19 +120,19 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
     <div
       role="presentation"
       aria-label="Quoto intro animation"
-      className={`quoto-splash-overlay fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-[#06090D] select-none ${
+      className={`quoto-splash-overlay [animation-duration:900ms]! [animation-delay:3900ms]! fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-[#06090D] select-none ${
         passThrough ? 'pointer-events-none' : ''
       }`}
     >
-      {/* Beat 4 wrapper: gentle upward lift (-10px) + opacity fade from 3050ms to 3800ms */}
-      <div className="quoto-splash-lift flex items-center justify-center px-5">
-        {/* Beat 3 wrapper: starts with 84px Q badge dead-center, glides left at 1750ms */}
-        <div className="quoto-splash-lockup flex items-center gap-4 sm:gap-5">
+      {/* Beat 4 wrapper: gentle upward lift (-10px) + opacity fade from 3900ms to 4800ms */}
+      <div className="quoto-splash-lift [animation-duration:900ms]! [animation-delay:3900ms]! flex items-center justify-center px-5">
+        {/* Beat 3 wrapper: starts with 84px Q badge dead-center, glides left from 2150ms to 2900ms */}
+        <div className="quoto-splash-lockup [animation-duration:750ms]! [animation-delay:2150ms]! flex items-center gap-4 sm:gap-5">
           {/* Official 84px x 84px Q Badge + Soft Ambient Radial Glow */}
           <div className="relative h-[84px] w-[84px] shrink-0">
             <div
               aria-hidden="true"
-              className="quoto-splash-glow pointer-events-none absolute -inset-12 rounded-full bg-[radial-gradient(circle_at_35%_35%,rgba(56,189,248,0.10)_0%,rgba(52,211,153,0.08)_44%,rgba(6,9,13,0)_72%)] blur-2xl"
+              className="quoto-splash-glow [animation-duration:950ms]! [animation-delay:100ms]! pointer-events-none absolute -inset-12 rounded-full bg-[radial-gradient(circle_at_35%_35%,rgba(56,189,248,0.10)_0%,rgba(52,211,153,0.08)_44%,rgba(6,9,13,0)_72%)] blur-2xl"
             />
 
             <svg
@@ -142,7 +142,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
               viewBox="0 0 64 64"
               fill="none"
               aria-hidden="true"
-              className="quoto-splash-badge relative h-[84px] w-[84px] drop-shadow-[0_14px_34px_rgba(0,0,0,0.48)]"
+              className="quoto-splash-badge [animation-duration:750ms]! [animation-delay:0ms]! relative h-[84px] w-[84px] drop-shadow-[0_14px_34px_rgba(0,0,0,0.48)]"
             >
               <defs>
                 {/* Official diagonal sky-blue to emerald gradient */}
@@ -192,7 +192,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
                 </clipPath>
               </defs>
 
-              {/* Beat 1: Outer dark slate rounded badge + subtle dual-tone rim */}
+              {/* Beat 1 (0ms-750ms): Outer dark slate rounded badge + subtle dual-tone rim */}
               <rect width="64" height="64" rx="16" fill="#0B1117" />
               <rect
                 x="1.5"
@@ -205,7 +205,7 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
                 strokeWidth="1.5"
               />
 
-              {/* Beat 2A (600ms-1450ms): Precision Q ring stroke draw from top-left clockwise */}
+              {/* Beat 2A (750ms-1800ms): Precision Q ring stroke draw from top-left clockwise */}
               <circle
                 cx="31"
                 cy="30"
@@ -213,21 +213,21 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
                 stroke={`url(#${ringGradId})`}
                 strokeWidth="5.5"
                 transform="rotate(-135 31 30)"
-                className="quoto-splash-q-ring"
+                className="quoto-splash-q-ring [animation-duration:1050ms]! [animation-delay:750ms]!"
               />
 
-              {/* Beat 2B (1350ms-1750ms): Diagonal Q tail stroke draw */}
+              {/* Beat 2B (1650ms-2150ms): Diagonal Q tail stroke draw */}
               <path
                 d="M38 37L48 47"
                 stroke={`url(#${mainGradId})`}
                 strokeWidth="5.5"
                 strokeLinecap="round"
-                className="quoto-splash-q-tail"
+                className="quoto-splash-q-tail [animation-duration:500ms]! [animation-delay:1650ms]!"
               />
 
-              {/* Beat 3 (2000ms-2900ms): Single restrained diagonal light sheen masked to badge */}
+              {/* Beat 3 (2500ms-3600ms): Single restrained diagonal light sheen masked to badge */}
               <g clipPath={`url(#${badgeClipId})`}>
-                <g className="quoto-splash-sheen">
+                <g className="quoto-splash-sheen [animation-duration:1100ms]! [animation-delay:2500ms]!">
                   <rect
                     x="-18"
                     y="-22"
@@ -241,12 +241,12 @@ export const IntroSplash: React.FC<IntroSplashProps> = ({
             </svg>
           </div>
 
-          {/* Beat 3: Masked Wordmark + Subtle Caption Reveal */}
+          {/* Beat 3: Masked Wordmark (2150ms-2900ms) + Subtle Caption Reveal (2350ms-3050ms) */}
           <div className="w-[200px] overflow-hidden sm:w-[228px]">
-            <div className="quoto-splash-wordmark text-[36px] font-bold leading-none tracking-[-0.03em] text-[#F1F5F9] sm:text-[42px]">
+            <div className="quoto-splash-wordmark [animation-duration:750ms]! [animation-delay:2150ms]! text-[36px] font-bold leading-none tracking-[-0.03em] text-[#F1F5F9] sm:text-[42px]">
               Quoto
             </div>
-            <div className="quoto-splash-caption mt-2 text-[11.5px] font-medium tracking-[0.025em] text-[#94A3B8] whitespace-nowrap sm:text-[12.5px] sm:tracking-[0.03em]">
+            <div className="quoto-splash-caption [animation-duration:700ms]! [animation-delay:2350ms]! mt-2 text-[11.5px] font-medium tracking-[0.025em] text-[#94A3B8] whitespace-nowrap sm:text-[12.5px] sm:tracking-[0.03em]">
               Private Pricing · Instant Quotes
             </div>
           </div>
