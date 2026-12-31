@@ -1,0 +1,6 @@
+{
+  "name": "Quoto",
+  "description": "Calm, private order pricing calculator and editorial quote card studio for independent makers, tailors, bakers, and solo service providers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
